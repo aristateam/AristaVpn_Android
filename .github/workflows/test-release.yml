@@ -60,7 +60,7 @@ jobs:
         run: bash compile-hevtun.sh
 
       - name: Copy HEV libraries
-        run: cp -r libs V2rayNG/app/
+        run: cp -r libs AristaVpn/app/
 
       - name: Setup Go
         uses: actions/setup-go@v6
@@ -82,8 +82,8 @@ jobs:
           gomobile init
           go mod tidy
           gomobile bind -v -androidapi 24 -trimpath -ldflags='-s -w -buildid= -checklinkname=0' ./
-          mkdir -p ../V2rayNG/app/libs
-          cp -v libv2ray.aar ../V2rayNG/app/libs/libv2ray.aar
+          mkdir -p ../AristaVpn/app/libs
+          cp -v libv2ray.aar ../AristaVpn/app/libs/libv2ray.aar
 
       - name: Setup Java
         uses: actions/setup-java@v6
@@ -111,7 +111,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Build all Play Store release APK variants
-        working-directory: V2rayNG
+        working-directory: AristaVpn
         shell: bash
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
@@ -129,7 +129,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p release-apks
-          find V2rayNG/app/build/outputs/apk/playstore/release -maxdepth 1 -type f -name '*.apk' -exec cp {} release-apks/ \;
+          find AristaVpn/app/build/outputs/apk/playstore/release -maxdepth 1 -type f -name '*.apk' -exec cp {} release-apks/ \;
           printf '%s\n' "Expected APKs:"
           printf '%s\n' \
             "AristaVpn_${VERSION_NAME}_arm64-v8a.apk" \
