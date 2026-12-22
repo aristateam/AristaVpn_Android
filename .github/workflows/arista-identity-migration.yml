@@ -79,7 +79,8 @@ jobs:
 
           instruction_files = {"AGENTS.md", "CLAUDE.md", "GEMINI.md"}
           for path in root.rglob("*"):
-              if (not path.is_file() or ".git" in path.parts or path.name in instruction_files\n              or "AndroidLibXrayLite" in path.parts or "hev-socks5-tunnel" in path.parts\n              or path.name.startswith("LICENSE") or path.name == "open_source_licenses.html"):
+              if (not path.is_file() or ".git" in path.parts or path.name in instruction_files
+              or "AndroidLibXrayLite" in path.parts or "hev-socks5-tunnel" in path.parts\n              or path.name.startswith("LICENSE") or path.name == "open_source_licenses.html"):
                   continue
               if path.stat().st_size > 2_000_000:
                   continue
