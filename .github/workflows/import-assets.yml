@@ -1,0 +1,83 @@
+name: Import upstream binary assets
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/import-assets.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: import-upstream-sources
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout destination
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Clone v2rayNG and initialize pinned submodules
+        env:
+          SOURCE_COMMIT: c149b06cdcc7b548e83e2146be3cf268db8442b0
+          XRAY_COMMIT: 2588aa7d8eb8879a05ba98f263d13faf4facdaf1
+          HEV_COMMIT: 74a76b9eca60f34b72f333f8664d353a0c9adf20
+          HEV_TASK_COMMIT: 9d9ecaeda89b063111def23cce37c4737a5c177d
+          YAML_COMMIT: 0c82efd10dc67b9e7f159d2c7f5d1dc3c1b5bc11
+          LWIP_COMMIT: 8115cd6150ab32500db3d4d8bd8ad7ec6648534c
+          HEV_CORE_COMMIT: d9c3901151692cd890f4a441f84d7c9cdb84540a
+        run: |
+          set -euo pipefail
+          SOURCE_DIR="$RUNNER_TEMP/v2rayNG"
+          git clone https://github.com/2dust/v2rayNG.git "$SOURCE_DIR"
+          git -C "$SOURCE_DIR" checkout "$SOURCE_COMMIT"
+          git -C "$SOURCE_DIR" submodule sync --recursive
+          git -C "$SOURCE_DIR" submodule update --init --recursive
+
+          test "$(git -C "$SOURCE_DIR" rev-parse HEAD)" = "$SOURCE_COMMIT"
+          test "$(git -C "$SOURCE_DIR/AndroidLibXrayLite" rev-parse HEAD)" = "$XRAY_COMMIT"
+          test "$(git -C "$SOURCE_DIR/hev-socks5-tunnel" rev-parse HEAD)" = "$HEV_COMMIT"
+          test "$(git -C "$SOURCE_DIR/hev-socks5-tunnel/third-part/hev-task-system" rev-parse HEAD)" = "$HEV_TASK_COMMIT"
+          test "$(git -C "$SOURCE_DIR/hev-socks5-tunnel/third-part/yaml" rev-parse HEAD)" = "$YAML_COMMIT"
+          test "$(git -C "$SOURCE_DIR/hev-socks5-tunnel/third-part/lwip" rev-parse HEAD)" = "$LWIP_COMMIT"
+          test "$(git -C "$SOURCE_DIR/hev-socks5-tunnel/src/core" rev-parse HEAD)" = "$HEV_CORE_COMMIT"
+
+          find "$SOURCE_DIR" -type f -iname 'README*' -delete
+          find "$SOURCE_DIR" -type f -name '.gitmodules' -delete
+          find "$SOURCE_DIR/.github/workflows" -maxdepth 1 -type f -delete
+          find "$SOURCE_DIR" -name .git -prune -exec rm -rf {} +
+
+          FILE_COUNT="$(find "$SOURCE_DIR" -type f | wc -l | tr -d ' ')"
+          echo "Prepared source file count: $FILE_COUNT"
+          test "$FILE_COUNT" = "1111"
+
+          cp -a "$SOURCE_DIR/." "$GITHUB_WORKSPACE/"
+
+      - name: Commit imported sources
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git add -f \
+            V2rayNG/gradle/wrapper/gradle-wrapper.jar \
+            AndroidLibXrayLite/assets/geoip.dat \
+            AndroidLibXrayLite/assets/geosite.dat \
+            hev-socks5-tunnel/third-part/wintun/bin/amd64/wintun.dll \
+            hev-socks5-tunnel/third-part/wintun/bin/arm64/wintun.dll \
+            hev-socks5-tunnel/third-part/wintun/bin/x86/wintun.dll
+          if git diff --cached --quiet; then
+            echo "No source changes to import."
+            exit 0
+          fi
+          git commit -m "Import v2rayNG, XrayLite and HEV sources"
+          git push origin HEAD:main
