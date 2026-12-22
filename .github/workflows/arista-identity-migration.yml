@@ -70,6 +70,7 @@ jobs:
               ("AngApplication", "AristaVpnApplication"),
               ("AngConfigManager", "AristaVpnConfigManager"),
               ("ANG_PACKAGE", "ARISTA_PACKAGE"),
+              ("R.mipmap.ic_launcher_foreground", "R.mipmap.ic_launcher"),
               ("v2ray_config_with_tun.json", "aristavpn_config_with_tun.json"),
               ("v2ray_config.json", "aristavpn_config.json"),
               ("V2rayNG", "AristaVpn"),
@@ -166,6 +167,8 @@ jobs:
           grep -Fq 'android:name=".receiver.BootReceiver"' AristaVpn/app/src/main/AndroidManifest.xml
           grep -Fq 'android:scheme="v2rayng"' AristaVpn/app/src/main/AndroidManifest.xml
           grep -Fq 'android.permission.BIND_VPN_SERVICE' AristaVpn/app/src/main/AndroidManifest.xml
+          test -f AristaVpn/app/src/main/res/mipmap-mdpi/ic_launcher.png
+          if grep -RIn 'ic_launcher_foreground' AristaVpn/app/src/main/java; then echo "Missing launcher foreground resource reference remains."; exit 1; fi
           if grep -RInE 'com\.v2ray\.ang|com/v2ray/ang|V2rayNG/|v2ray_config(_with_tun)?\.json|AngApplication|AngConfigManager|ANG_PACKAGE' AristaVpn .github compile-hevtun.sh --exclude='AGENTS.md' --exclude='CLAUDE.md' --exclude='GEMINI.md' --exclude='arista-identity-migration.yml'; then
             echo "Old app-owned identifiers or paths remain."
             exit 1
