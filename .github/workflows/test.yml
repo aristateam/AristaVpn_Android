@@ -71,7 +71,7 @@ jobs:
           cp -v data/*.dat assets/
           gomobile init
           go mod tidy
-          gomobile bind -v -androidapi 24 -trimpath -ldflags='-s -w -buildid= -checklinkname=0' -o libv2ray.aar ./
+          gomobile bind -v -androidapi 24 -trimpath -ldflags='-s -w -buildid= -checklinkname=0' ./
           mkdir -p ../V2rayNG/app/libs
           cp -v libv2ray.aar ../V2rayNG/app/libs/libv2ray.aar
 
