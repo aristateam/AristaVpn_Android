@@ -51,7 +51,6 @@ jobs:
       - name: Build HEV native libraries
         run: |
           bash compile-hevtun.sh
-          mkdir -p V2rayNG/app/libs
           cp -r libs V2rayNG/app/
 
       - name: Setup Go
