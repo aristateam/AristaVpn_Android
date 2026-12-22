@@ -186,7 +186,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git rm -f .github/workflows/arista-identity-migration.yml
 
           python3 - <<'PY'
           import os
@@ -200,6 +199,7 @@ jobs:
               paths.update(p for p in result.split(b"\0") if p)
           excluded = {b"AGENTS.md", b"CLAUDE.md", b"GEMINI.md"}
           paths = [p for p in paths if p.split(b"/")[-1] not in excluded]
+          paths = [p for p in paths if not p.startswith(b".github/workflows/")]
           generated_prefixes = (
               b"AndroidLibXrayLite/", b"hev-socks5-tunnel/", b"libs/",
               b"AristaVpn/app/libs/", b"AristaVpn/app/build/", b"AristaVpn/local.properties",
