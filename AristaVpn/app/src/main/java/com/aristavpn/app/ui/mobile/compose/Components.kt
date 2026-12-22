@@ -241,25 +241,6 @@ fun NavigationBarsBottomPadding(): PaddingValues {
     return PaddingValues(bottom = bottom)
 }
 
-@Composable
-fun VersionInfoBlock(
-    versionText: String,
-    appIdText: String? = null,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(text = versionText, style = MaterialTheme.typography.bodySmall)
-        if (appIdText != null) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(text = appIdText, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
 
 @Composable
 private fun reorderableElevation(isDragging: Boolean) = animateDpAsState(

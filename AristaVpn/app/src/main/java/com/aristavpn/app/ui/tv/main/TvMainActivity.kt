@@ -12,12 +12,9 @@ import com.aristavpn.app.ui.mobile.main.MainActivity
 import com.aristavpn.app.ui.mobile.main.component.MainDestination
 import com.aristavpn.app.ui.tv.about.TvAboutActivity
 import com.aristavpn.app.ui.tv.assets.TvUserAssetActivity
-import com.aristavpn.app.ui.tv.backup.TvBackupActivity
-import com.aristavpn.app.ui.tv.logcat.TvLogcatActivity
 import com.aristavpn.app.ui.tv.perappproxy.TvPerAppProxyActivity
 import com.aristavpn.app.ui.tv.settings.TvSettingsActivity
 import com.aristavpn.app.ui.tv.subscription.TvSubSettingActivity
-import com.aristavpn.app.ui.tv.updates.TvCheckUpdateActivity
 import com.aristavpn.app.vm.MainViewModel
 import com.aristavpn.app.ui.tv.routing.TvRoutingSettingActivity
 import com.aristavpn.app.ui.tv.scanner.TvQrScanContract
@@ -39,15 +36,12 @@ class TvMainActivity : MainActivity() {
                 if (action == MainAction.ImportQRcode) qrScanner.launch(Unit) else onAction(action)
             }) { destination ->
                 val activityClass = when (destination) {
-                    MainDestination.BackupRestore -> TvBackupActivity::class.java
-                    MainDestination.Logcat -> TvLogcatActivity::class.java
                     MainDestination.PerAppProxy -> TvPerAppProxyActivity::class.java
                     MainDestination.Routing -> TvRoutingSettingActivity::class.java
                     MainDestination.About -> TvAboutActivity::class.java
                     MainDestination.Settings -> TvSettingsActivity::class.java
                     MainDestination.Subscriptions -> TvSubSettingActivity::class.java
                     MainDestination.UserAssets -> TvUserAssetActivity::class.java
-                    MainDestination.CheckUpdate -> TvCheckUpdateActivity::class.java
                     else -> return@TvMainScreen onNavigate(destination)
                 }
                 settingsActivityLauncher.launch(Intent(this, activityClass))

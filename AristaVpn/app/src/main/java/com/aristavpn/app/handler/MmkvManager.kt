@@ -24,7 +24,6 @@ import com.aristavpn.app.dto.entities.RulesetItem
 import com.aristavpn.app.dto.entities.ServerAffiliationInfo
 import com.aristavpn.app.dto.entities.SubscriptionCache
 import com.aristavpn.app.dto.entities.SubscriptionItem
-import com.aristavpn.app.dto.entities.WebDavConfig
 import com.aristavpn.app.extension.moveGuid
 import com.aristavpn.app.util.JsonUtil
 import com.aristavpn.app.util.Utils
@@ -49,7 +48,6 @@ object MmkvManager {
     private const val KEY_ANG_CONFIGS = "ANG_CONFIGS"
     private const val KEY_SUB_SERVER_PREFIX = "SUB_SERVERS_"
     private const val KEY_SUB_IDS = "SUB_IDS"
-    private const val KEY_WEBDAV_CONFIG = "WEBDAV_CONFIG"
 
     private val recoveryHandler = object : MMKVHandler {
         override fun onMMKVCRCCheckFail(mmapID: String) =
@@ -579,55 +577,6 @@ object MmkvManager {
         return serverRawStorage.decodeString(guid)
     }
 
-    /**
-     * Removes profile payloads that are provably absent from their raw SUB_SERVERS_* index.
-     *
-     * SUB_IDS and SUB are intentionally ignored: either store can be missing after MMKV
-     * recovery while the group indexes still identify live profiles. If any group index or
-     * profile payload needed for a decision is unreadable, that data is preserved.
-     *
-     * @return The number of profile payloads removed, or null if cleanup could not run safely.
-     */
-    internal fun removeOrphanedServerProfiles(): Int? = synchronized(mainStorage) {
-        mainStorage.lock()
-        try {
-            val indexedServersBySubscription = mainStorage.allKeys().orEmpty()
-                .asSequence()
-                .filter { key -> key.startsWith(KEY_SUB_SERVER_PREFIX) }
-                .associate { key ->
-                    val subscriptionId = key.removePrefix(KEY_SUB_SERVER_PREFIX)
-                    val json = mainStorage.decodeString(key)
-                    val serverIds = if (json.isNullOrBlank()) {
-                        null
-                    } else {
-                        JsonUtil.fromJsonSafe(json, Array<String>::class.java)?.toSet()
-                    }
-                    subscriptionId to serverIds
-                }
-
-            val profiles = profileFullStorage.allKeys().orEmpty().map { guid ->
-                StoredProfileReference(
-                    guid = guid,
-                    subscriptionId = decodeServerConfig(guid)?.subscriptionId,
-                )
-            }
-            val orphans = OrphanProfileCleaner.findOrphans(
-                profiles = profiles,
-                indexedServersBySubscription = indexedServersBySubscription,
-                selectedServer = getSelectServer(),
-            ) ?: return@synchronized null
-
-            if (orphans.isNotEmpty()) {
-                val keys = orphans.toTypedArray()
-                profileFullStorage.removeValuesForKeys(keys)
-                serverAffStorage.removeValuesForKeys(keys)
-                serverRawStorage.removeValuesForKeys(keys)
-            }
-            orphans.size
-        } finally {
-            mainStorage.unlock()
-        }
-    }
 
     //endregion
 
@@ -991,24 +940,6 @@ object MmkvManager {
 
     //endregion
 
-    //region WebDAV
-
-    /**
-     * Encodes the WebDAV config as JSON into storage.
-     */
-    fun encodeWebDavConfig(config: WebDavConfig): Boolean {
-        return mainStorage.encode(KEY_WEBDAV_CONFIG, JsonUtil.toJson(config))
-    }
-
-    /**
-     * Decodes the WebDAV config from storage.
-     */
-    fun decodeWebDavConfig(): WebDavConfig? {
-        val json = mainStorage.decodeString(KEY_WEBDAV_CONFIG) ?: return null
-        return JsonUtil.fromJsonSafe(json, WebDavConfig::class.java)
-    }
-
-    //endregion
 
     //region Compose helpers for Settings
 
