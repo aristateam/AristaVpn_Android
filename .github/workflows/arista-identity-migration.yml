@@ -184,7 +184,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git rm .github/workflows/arista-identity-migration.yml
+          git rm -f .github/workflows/arista-identity-migration.yml
 
           python3 - <<'PY'
           import subprocess
