@@ -166,7 +166,7 @@ jobs:
           grep -Fq 'android:name=".receiver.BootReceiver"' AristaVpn/app/src/main/AndroidManifest.xml
           grep -Fq 'android:scheme="v2rayng"' AristaVpn/app/src/main/AndroidManifest.xml
           grep -Fq 'android.permission.BIND_VPN_SERVICE' AristaVpn/app/src/main/AndroidManifest.xml
-          if grep -RInE 'com\.v2ray\.ang|com/v2ray/ang|V2rayNG/|v2ray_config(_with_tun)?\.json|AngApplication|AngConfigManager|ANG_PACKAGE' AristaVpn .github compile-hevtun.sh --exclude='AGENTS.md' --exclude='CLAUDE.md' --exclude='GEMINI.md'; then
+          if grep -RInE 'com\.v2ray\.ang|com/v2ray/ang|V2rayNG/|v2ray_config(_with_tun)?\.json|AngApplication|AngConfigManager|ANG_PACKAGE' AristaVpn .github compile-hevtun.sh --exclude='AGENTS.md' --exclude='CLAUDE.md' --exclude='GEMINI.md' --exclude='arista-identity-migration.yml'; then
             echo "Old app-owned identifiers or paths remain."
             exit 1
           fi
@@ -177,7 +177,7 @@ jobs:
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod 755 gradlew
-          ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin :app:assemblePlaystoreDebug :app:licenseFdroidReleaseReport -PNDK_VERSION="$NDK_VERSION"
+          ./gradlew :app:testPlaystoreDebugUnitTest :app:compilePlaystoreDebugKotlin :app:assemblePlaystoreDebug licenseFdroidReleaseReport -PNDK_VERSION="$NDK_VERSION"
 
       - name: Commit verified migration directly to main
         shell: bash
