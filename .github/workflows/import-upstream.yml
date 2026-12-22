@@ -34,29 +34,32 @@ jobs:
           git -C "$SRC" checkout --detach c149b06cdcc7b548e83e2146be3cf268db8442b0
           git -C "$SRC" submodule sync --recursive
           git -C "$SRC" submodule update --init --recursive
-
           git -C "$SRC/AndroidLibXrayLite" checkout --detach 2588aa7d8eb8879a05ba98f263d13faf4facdaf1
           git -C "$SRC/hev-socks5-tunnel" checkout --detach 74a76b9eca60f34b72f333f8664d353a0c9adf20
           git -C "$SRC/hev-socks5-tunnel" submodule update --init --recursive
-
           test "$(git -C "$SRC" rev-parse HEAD)" = "c149b06cdcc7b548e83e2146be3cf268db8442b0"
           test "$(git -C "$SRC/AndroidLibXrayLite" rev-parse HEAD)" = "2588aa7d8eb8879a05ba98f263d13faf4facdaf1"
           test "$(git -C "$SRC/hev-socks5-tunnel" rev-parse HEAD)" = "74a76b9eca60f34b72f333f8664d353a0c9adf20"
-
-          rsync -a --delete --exclude='.git' "$SRC/" "$GITHUB_WORKSPACE/"
-
-          find "$GITHUB_WORKSPACE" -type d -name .git -prune -exec rm -rf {} +
+          rsync -a --exclude='.git' "$SRC/" "$GITHUB_WORKSPACE/"
+          test -d "$GITHUB_WORKSPACE/.git"
+          test "$(git -C "$GITHUB_WORKSPACE" rev-parse --is-inside-work-tree)" = "true"
+          find "$GITHUB_WORKSPACE" -mindepth 2 -type d -name .git -prune -exec rm -rf {} +
           find "$GITHUB_WORKSPACE" -type f -iname 'readme*' -delete
           find "$GITHUB_WORKSPACE" -type f -name '.gitmodules' -delete
-
+          rm -f "$GITHUB_WORKSPACE/ACCESS_TEST.txt"
           test -d "$GITHUB_WORKSPACE/V2rayNG"
           test -d "$GITHUB_WORKSPACE/AndroidLibXrayLite"
           test -d "$GITHUB_WORKSPACE/hev-socks5-tunnel"
           test -f "$GITHUB_WORKSPACE/LICENSE"
           ! find "$GITHUB_WORKSPACE" -type f -iname 'readme*' -print -quit | grep -q .
+          test -d "$GITHUB_WORKSPACE/.git"
+          git -C "$GITHUB_WORKSPACE" rev-parse --is-inside-work-tree
 
       - name: Commit imported source tree
+        shell: bash
         run: |
+          set -euo pipefail
+          git status --short | head -n 50
           git add -A
           git commit -m "Import v2rayNG and pinned native dependencies"
           git push origin HEAD:main
