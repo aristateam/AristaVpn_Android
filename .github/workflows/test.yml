@@ -51,7 +51,7 @@ jobs:
       - name: Build HEV native libraries
         run: |
           bash compile-hevtun.sh
-          cp -r libs V2rayNG/app/
+          cp -r libs AristaVpn/app/
 
       - name: Setup Go
         uses: actions/setup-go@v6
@@ -72,8 +72,8 @@ jobs:
           gomobile init
           go mod tidy
           gomobile bind -v -androidapi 24 -trimpath -ldflags='-s -w -buildid= -checklinkname=0' ./
-          mkdir -p ../V2rayNG/app/libs
-          cp -v libv2ray.aar ../V2rayNG/app/libs/libv2ray.aar
+          mkdir -p ../AristaVpn/app/libs
+          cp -v libv2ray.aar ../AristaVpn/app/libs/libv2ray.aar
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6
@@ -84,18 +84,18 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          build-root-directory: ./V2rayNG
+          build-root-directory: ./AristaVpn
 
       - name: Grant execute permission for gradlew
-        working-directory: V2rayNG
+        working-directory: AristaVpn
         run: chmod +x gradlew
 
       - name: Run unit tests
-        working-directory: V2rayNG
+        working-directory: AristaVpn
         run: ./gradlew test --stacktrace
 
       - name: Build debug APKs
-        working-directory: V2rayNG
+        working-directory: AristaVpn
         run: ./gradlew assemblePlaystoreDebug assembleFdroidDebug --stacktrace
 
       - name: Upload test results
@@ -103,5 +103,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-results
-          path: V2rayNG/app/build/reports/tests/
+          path: AristaVpn/app/build/reports/tests/
           retention-days: 7
