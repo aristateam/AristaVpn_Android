@@ -200,6 +200,11 @@ jobs:
               paths.update(p for p in result.split(b"\0") if p)
           excluded = {b"AGENTS.md", b"CLAUDE.md", b"GEMINI.md"}
           paths = [p for p in paths if p.split(b"/")[-1] not in excluded]
+          generated_prefixes = (
+              b"AndroidLibXrayLite/", b"hev-socks5-tunnel/", b"libs/",
+              b"AristaVpn/app/libs/", b"AristaVpn/app/build/", b"AristaVpn/local.properties",
+          )
+          paths = [p for p in paths if not any(p == prefix.rstrip(b"/") or p.startswith(prefix) for prefix in generated_prefixes)]
           paths = [p for p in paths if not os.path.isdir(os.fsdecode(p))]
           paths = [p for p in paths if subprocess.run(["git", "check-ignore", "-q", "--", os.fsdecode(p)]).returncode != 0]
           paths = sorted(paths)
