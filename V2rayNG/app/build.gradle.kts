@@ -24,7 +24,7 @@ android {
         minSdk = 24
         targetSdk = 37
         versionCode = 767
-        versionName = "2.4.7"
+        versionName = providers.gradleProperty("APP_VERSION_NAME").getOrElse("2.4.7")
 
         val abiFilterList = providers.gradleProperty("ABI_FILTERS").orNull?.split(';')
         splits {
@@ -147,7 +147,7 @@ androidComponents {
             val abi = output.filters.firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }
                 ?.identifier ?: "universal"
             output.outputFileName.set(output.versionName.map { versionName ->
-                "v2rayNG_${versionName}${distributionSuffix}_${abi}.apk"
+                "AristaVpn_${versionName}_${abi}.apk"
             })
 
             val abiVersionCode = abiVersionCodes[abi] ?: return@forEach
