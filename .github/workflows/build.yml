@@ -64,7 +64,7 @@ jobs:
 
       - name: Copy libhevtun
         run: |
-          cp -r libs V2rayNG/app/
+          cp -r libs AristaVpn/app/
 
       - name: Setup Go
         uses: actions/setup-go@v6
@@ -85,8 +85,8 @@ jobs:
           gomobile init
           go mod tidy
           gomobile bind -v -androidapi 24 -trimpath -ldflags='-s -w -buildid= -checklinkname=0' ./
-          mkdir -p ../V2rayNG/app/libs
-          cp -v libv2ray.aar ../V2rayNG/app/libs/libv2ray.aar
+          mkdir -p ../AristaVpn/app/libs
+          cp -v libv2ray.aar ../AristaVpn/app/libs/libv2ray.aar
 
       - name: Setup Java
         uses: actions/setup-java@v6
@@ -102,7 +102,7 @@ jobs:
           encodedString: ${{ secrets.APP_KEYSTORE_BASE64 }}
 
       - name: Build APK
-        working-directory: V2rayNG
+        working-directory: AristaVpn
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod 755 gradlew
@@ -114,28 +114,28 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: arm64-v8a
-          path: V2rayNG/app/build/outputs/apk/*/release/*arm64-v8a*.apk
+          path: AristaVpn/app/build/outputs/apk/*/release/*arm64-v8a*.apk
 
       - name: Upload armeabi-v7a APK
         if: success()
         uses: actions/upload-artifact@v7
         with:
           name: armeabi-v7a
-          path: V2rayNG/app/build/outputs/apk/*/release/*armeabi-v7a*.apk
+          path: AristaVpn/app/build/outputs/apk/*/release/*armeabi-v7a*.apk
 
       - name: Upload x86 APK
         if: success()
         uses: actions/upload-artifact@v7
         with:
           name: x86-apk
-          path: V2rayNG/app/build/outputs/apk/*/release/*x86*.apk
+          path: AristaVpn/app/build/outputs/apk/*/release/*x86*.apk
 
       - name: Upload universal APK
         if: success()
         uses: actions/upload-artifact@v7
         with:
           name: universal-apk
-          path: V2rayNG/app/build/outputs/apk/*/release/*universal*.apk
+          path: AristaVpn/app/build/outputs/apk/*/release/*universal*.apk
 
   sign-and-release:
     needs: build
