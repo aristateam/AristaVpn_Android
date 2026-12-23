@@ -187,7 +187,12 @@ object SubscriptionUpdater {
         scheduleSelectedCycle(context, subId)
         MessageHelper.sendMsg2SubscriptionService(
             context,
-            SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_START, false, listOf(subId))
+            SubscriptionUpdateMessage(
+                AppConfig.MSG_SUB_UPDATE_START,
+                false,
+                listOf(subId),
+                reconnectIfRunning = true
+            )
         )
         LogUtil.i(AppConfig.TAG, "Selected subscription cycle started for $subId")
     }
@@ -267,7 +272,12 @@ object SubscriptionUpdater {
 
             MessageHelper.sendMsg2SubscriptionService(
                 applicationContext,
-                SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_START, false, listOf(requestedSubId))
+                SubscriptionUpdateMessage(
+                    AppConfig.MSG_SUB_UPDATE_START,
+                    false,
+                    listOf(requestedSubId),
+                    reconnectIfRunning = true
+                )
             )
             return Result.success()
         }
