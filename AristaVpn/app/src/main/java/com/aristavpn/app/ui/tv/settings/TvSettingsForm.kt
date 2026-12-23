@@ -77,14 +77,13 @@ internal fun TvSettingsRows.TvSettingsForm(
     var socksEnableUdp by rememberMmkvBool(AppConfig.PREF_SOCKS_ENABLE_UDP, AppConfig.DEFAULT_SOCKS_ENABLE_UDP)
     var proxySharing by rememberMmkvBool(AppConfig.PREF_PROXY_SHARING, false)
 
-    var doubleColumnDisplay by rememberMmkvBool(AppConfig.PREF_DOUBLE_COLUMN_DISPLAY, false)
     var language by remember {
         mutableStateOf(
             MmkvManager.decodeSettingsString(AppConfig.PREF_LANGUAGE, "auto") ?: "auto"
         )
     }
     var uiModeNight by rememberMmkvString(AppConfig.PREF_UI_MODE_NIGHT, "0")
-    var dynamicColor by rememberMmkvBool(AppConfig.PREF_DYNAMIC_COLOR, true)
+    var dynamicColor by rememberMmkvBool(AppConfig.PREF_DYNAMIC_COLOR, AppConfig.DEFAULT_DYNAMIC_COLOR)
 
     var ipv6Enabled by rememberMmkvBool(AppConfig.PREF_IPV6_ENABLED, false)
     var preferIpv6 by rememberMmkvBool(AppConfig.PREF_PREFER_IPV6, false)
@@ -101,7 +100,6 @@ internal fun TvSettingsRows.TvSettingsForm(
 
     var isBooted by rememberMmkvBool(AppConfig.PREF_IS_BOOTED, false)
     var delayTestUrl by rememberMmkvString(AppConfig.PREF_DELAY_TEST_URL, "")
-    var realPingConcurrency by rememberMmkvString(AppConfig.PREF_REAL_PING_CONCURRENCY, "16")
     var ipApiUrl by rememberMmkvString(AppConfig.PREF_IP_API_URL, "")
 
     val isVpn = mode == VPN
@@ -147,25 +145,6 @@ internal fun TvSettingsRows.TvSettingsForm(
         onExpandedChange = { uiSettingsExpanded = it }
     )
     if (uiSettingsExpanded) {
-        SwitchRow(
-            title = stringResource(R.string.title_pref_double_column_display),
-            summary = stringResource(R.string.summary_pref_double_column_display),
-            checked = doubleColumnDisplay,
-            onCheckedChange = {
-                doubleColumnDisplay = it
-                SettingsChangeManager.makeSetupGroupTab()
-            }
-        )
-        SwitchRow(
-            title = stringResource(R.string.title_pref_dynamic_color),
-            summary = stringResource(R.string.summary_pref_dynamic_color),
-            checked = dynamicColor,
-            enabled = dynamicColorSupported,
-            onCheckedChange = {
-                dynamicColor = it
-                ThemeManager.setDynamicColorEnabled(it)
-            }
-        )
         ListRow(
             titleRes = R.string.title_language,
             entries = languageEntries,
@@ -563,12 +542,6 @@ internal fun TvSettingsRows.TvSettingsForm(
             title = stringResource(R.string.title_pref_delay_test_url),
             value = delayTestUrl,
             onValueChanged = { delayTestUrl = it }
-        )
-        EditRow(
-            title = stringResource(R.string.title_pref_real_ping_concurrency),
-            value = realPingConcurrency,
-            keyboardNumber = true,
-            onValueChanged = { realPingConcurrency = it }
         )
         EditRow(
             title = stringResource(R.string.title_pref_ip_api_url),
