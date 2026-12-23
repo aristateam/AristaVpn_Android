@@ -144,7 +144,7 @@ jobs:
           sha256sum release-apks/*.apk > release-apks/SHA256SUMS.txt
 
       - name: Publish GitHub Pre-release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: test-${{ inputs.version_name }}
           name: AristaVPN ${{ inputs.version_name }} (Test)
