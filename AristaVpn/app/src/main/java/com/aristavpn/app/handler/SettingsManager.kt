@@ -395,11 +395,11 @@ object SettingsManager {
 
     /**
      * Get real ping concurrency.
-     * @return The number of concurrent real-ping tests (clamped to 1..300).
+     * @return The number of concurrent real-ping tests (clamped to 1..128).
      */
     fun getRealPingConcurrency(): Int {
-        val value = MmkvManager.decodeSettingsString(AppConfig.PREF_REAL_PING_CONCURRENCY)?.toIntOrNull() ?: 16
-        return value.coerceIn(1, 300)
+        val value = MmkvManager.decodeSettingsString(AppConfig.PREF_REAL_PING_CONCURRENCY)?.toIntOrNull() ?: AppConfig.DEFAULT_REAL_PING_CONCURRENCY.toInt()
+        return value.coerceIn(1, 128)
     }
 
     /**
