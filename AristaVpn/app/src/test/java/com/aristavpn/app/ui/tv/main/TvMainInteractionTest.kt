@@ -34,11 +34,11 @@ class TvMainInteractionTest {
     @Test
     fun toolbarKeepsRestartAndOnlyShowsConnectivityTestWhenRunning() {
         assertEquals(
-            listOf(TvToolbarAction.Start, TvToolbarAction.Search, TvToolbarAction.Add, TvToolbarAction.Restart, TvToolbarAction.More),
+            listOf(TvToolbarAction.Start, TvToolbarAction.Search, TvToolbarAction.Restart, TvToolbarAction.More),
             TvToolbarAction.visible(isRunning = false)
         )
         assertEquals(
-            listOf(TvToolbarAction.Start, TvToolbarAction.Test, TvToolbarAction.Search, TvToolbarAction.Add, TvToolbarAction.Restart, TvToolbarAction.More),
+            listOf(TvToolbarAction.Start, TvToolbarAction.Test, TvToolbarAction.Search, TvToolbarAction.Restart, TvToolbarAction.More),
             TvToolbarAction.visible(isRunning = true)
         )
     }
