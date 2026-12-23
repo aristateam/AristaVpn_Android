@@ -65,8 +65,6 @@ open class MainActivity : HelperBaseComponentActivity() {
     private val startPreparationHandler = Handler(Looper.getMainLooper())
     private var pendingStartReceiver: BroadcastReceiver? = null
     private var pendingStartTimeout: Runnable? = null
-    private var pendingStartSubscriptionId: String? = null
-    private var pendingStartRequestId: String? = null
 
     private val requestVpnPermission =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -210,13 +208,12 @@ open class MainActivity : HelperBaseComponentActivity() {
         }
 
         val requestId = java.util.UUID.randomUUID().toString()
-        pendingStartSubscriptionId = subscriptionId
-        pendingStartRequestId = requestId
 
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: android.content.Context?, intent: Intent?) {
-                if (intent?.getStringExtra(MessageHelper.EXTRA_REQUEST_ID) != requestId ||
-                    intent.getStringExtra("content") != subscriptionId
+                val receivedIntent = intent ?: return
+                if (receivedIntent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID) != requestId ||
+                    receivedIntent.getStringExtra("content") != subscriptionId
                 ) return
 
                 cancelPendingStartPreparation()
@@ -276,8 +273,6 @@ open class MainActivity : HelperBaseComponentActivity() {
             runCatching { unregisterReceiver(receiver) }
         }
         pendingStartReceiver = null
-        pendingStartSubscriptionId = null
-        pendingStartRequestId = null
     }
 
     private fun handleLayoutTestClick() {
