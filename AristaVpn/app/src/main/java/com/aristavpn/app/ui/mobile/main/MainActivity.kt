@@ -253,7 +253,7 @@ open class MainActivity : HelperBaseComponentActivity() {
             toast(R.string.toast_failure)
         }
         pendingStartTimeout = timeout
-        startPreparationHandler.postDelayed(timeout, 4 * 60 * 1000L)
+        startPreparationHandler.postDelayed(timeout, 15 * 60 * 1000L)
 
         MessageHelper.sendMsg2SubscriptionService(
             this,
