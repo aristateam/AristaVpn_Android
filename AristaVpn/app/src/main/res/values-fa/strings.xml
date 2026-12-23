@@ -564,4 +564,9 @@
     <string name="action_more">بیشتر</string>
     <string name="action_clear">پاک کردن</string>
     <string name="connection_connected_tv">متصل است</string>
+    <string name="subscription_cycle_selected">انتخاب‌شده</string>
+    <string name="subscription_cycle_start">شروع</string>
+    <string name="subscription_cycle_stop">توقف</string>
+    <string name="subscription_cycle_update_now">به‌روزرسانی اکنون</string>
+    <string name="subscription_cycle_interval">در زمان فعال بودن، هر ۱۵ دقیقه اجرا می‌شود.</string>
 </resources>

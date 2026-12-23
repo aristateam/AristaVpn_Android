@@ -19,9 +19,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -31,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aristavpn.app.AppConfig
 import com.aristavpn.app.R
+import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.MmkvManager.rememberMmkvBool
 import com.aristavpn.app.vm.SubscriptionUpdateViewModel
 
@@ -86,20 +86,20 @@ private fun CompactSettingsSwitchItem(
 @Composable
 fun SubscriptionUpdateDialog(
     updateViewModel: SubscriptionUpdateViewModel = viewModel(),
+    selectedGroupId: String,
+    isCycleRunning: Boolean,
+    onCycleToggle: () -> Unit,
     onLoadingStateChanged: ((Boolean) -> Unit)? = null,
     onUpdated: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    var updateSubscription by rememberMmkvBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, false)
-    var autoTestAfterUpdateSubscription by rememberMmkvBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, false)
+    var updateSubscription by rememberMmkvBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, true)
+    var autoTestAfterUpdateSubscription by rememberMmkvBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)
     var autoRemoveInvalidAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)
-    var autoSortAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)
+    var autoSortAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, true)
 
     val subscriptions = remember { updateViewModel.getUpdatableSubscriptions() }
-    val defaultSelected = remember(subscriptions) {
-        subscriptions.map { it.guid }.toSet()
-    }
-    var selectedSubIds by remember(defaultSelected) { mutableStateOf(defaultSelected) }
+    val selectedSubscription = subscriptions.firstOrNull { it.guid == selectedGroupId }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -118,18 +118,28 @@ fun SubscriptionUpdateDialog(
                             .heightIn(max = 160.dp)
                     ) {
                         items(subscriptions, key = { it.guid }) { subCache ->
-                            val isSelected = subCache.guid in selectedSubIds
-                            CompactSettingsSwitchItem(
-                                title = subCache.subscription.remarks.ifEmpty { subCache.subscription.url },
-                                checked = isSelected,
-                                onCheckedChange = { checked ->
-                                    selectedSubIds = if (checked) {
-                                        selectedSubIds + subCache.guid
-                                    } else {
-                                        selectedSubIds - subCache.guid
-                                    }
+                            val isSelected = subCache.guid == selectedGroupId
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = subCache.subscription.remarks.ifEmpty { subCache.subscription.url },
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface
+                                )
+                                if (isSelected) {
+                                    Text(
+                                        text = stringResource(R.string.subscription_cycle_selected),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                 }
-                            )
+                            }
                         }
                     }
 
@@ -159,20 +169,51 @@ fun SubscriptionUpdateDialog(
                     checked = autoSortAfterTest,
                     onCheckedChange = { autoSortAfterTest = it }
                 )
+
+                Text(
+                    text = stringResource(R.string.subscription_cycle_interval),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                )
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = {
-                    onDismiss()
-                    updateViewModel.updateSubscriptionsMore(
-                        subIds = selectedSubIds.toList(),
-                        onUpdated = onUpdated
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = {
+                        MmkvManager.encodeSettings(AppConfig.PREF_UPDATE_SUBSCRIPTION, updateSubscription)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, autoTestAfterUpdateSubscription)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_SORT_AFTER_TEST, autoSortAfterTest)
+                        if (selectedSubscription != null) {
+                            updateViewModel.updateSubscriptionsMore(
+                                subIds = listOf(selectedGroupId),
+                                onUpdated = onUpdated
+                            )
+                        }
+                    },
+                    enabled = selectedSubscription != null
+                ) {
+                    Text(text = stringResource(R.string.subscription_cycle_update_now))
+                }
+                TextButton(
+                    onClick = {
+                        MmkvManager.encodeSettings(AppConfig.PREF_UPDATE_SUBSCRIPTION, updateSubscription)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, autoTestAfterUpdateSubscription)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_SORT_AFTER_TEST, autoSortAfterTest)
+                        onCycleToggle()
+                    },
+                    enabled = selectedSubscription != null || isCycleRunning
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (isCycleRunning) R.string.subscription_cycle_stop
+                            else R.string.subscription_cycle_start
+                        )
                     )
-                },
-                enabled = selectedSubIds.isNotEmpty()
-            ) {
-                Text(text = stringResource(R.string.action_ok))
+                }
             }
         },
         dismissButton = {

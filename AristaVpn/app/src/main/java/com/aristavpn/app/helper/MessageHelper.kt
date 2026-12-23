@@ -120,6 +120,7 @@ object MessageHelper {
             val intent = Intent()
             intent.component = ComponentName(ctx, SubscriptionUpdateService::class.java)
             intent.putExtra("content", message)
+            message.requestId?.let { intent.putExtra(EXTRA_REQUEST_ID, it) }
             when (message.key) {
                 AppConfig.MSG_SUB_UPDATE_START -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
