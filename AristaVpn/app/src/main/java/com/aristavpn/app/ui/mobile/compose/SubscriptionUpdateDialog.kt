@@ -16,13 +16,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -164,6 +161,13 @@ fun SubscriptionUpdateDialog(
                     checked = autoRemoveInvalidAfterTest,
                     onCheckedChange = { autoRemoveInvalidAfterTest = it }
                 )
+                Text(
+                    text = stringResource(R.string.subscription_cycle_interval),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+
                 CompactSettingsSwitchItem(
                     title = stringResource(R.string.title_pref_auto_sort_after_test),
                     summary = stringResource(R.string.summary_pref_auto_sort_after_test),
