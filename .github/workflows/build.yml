@@ -127,8 +127,17 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v7
         with:
-          name: x86-apk
-          path: AristaVpn/app/build/outputs/apk/*/release/*x86*.apk
+          name: x86
+          path: AristaVpn/app/build/outputs/apk/*/release/*_x86.apk
+          if-no-files-found: error
+
+      - name: Upload x86_64 APK
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: x86_64
+          path: AristaVpn/app/build/outputs/apk/*/release/*_x86_64.apk
+          if-no-files-found: error
 
       - name: Upload universal APK
         if: success()
