@@ -104,29 +104,31 @@ jobs:
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod 755 gradlew
-          ./gradlew licenseFdroidReleaseReport -PNDK_VERSION="$NDK_VERSION"
-          ./gradlew assembleRelease -PNDK_VERSION="$NDK_VERSION" -Pandroid.injected.signing.store.file=${{ steps.android_keystore.outputs.filePath }} -Pandroid.injected.signing.store.password=${{ secrets.APP_KEYSTORE_PASSWORD }} -Pandroid.injected.signing.key.alias=${{ secrets.APP_KEYSTORE_ALIAS }} -Pandroid.injected.signing.key.password=${{ secrets.APP_KEY_PASSWORD }}
+          ./gradlew licensePlaystoreReleaseReport -PNDK_VERSION="$NDK_VERSION"
+          ./gradlew assemblePlaystoreRelease -PNDK_VERSION="$NDK_VERSION" -Pandroid.injected.signing.store.file=${{ steps.android_keystore.outputs.filePath }} -Pandroid.injected.signing.store.password=${{ secrets.APP_KEYSTORE_PASSWORD }} -Pandroid.injected.signing.key.alias=${{ secrets.APP_KEYSTORE_ALIAS }} -Pandroid.injected.signing.key.password=${{ secrets.APP_KEY_PASSWORD }}
 
       - name: Upload arm64-v8a APK
         if: success()
         uses: actions/upload-artifact@v7
         with:
           name: arm64-v8a
-          path: AristaVpn/app/build/outputs/apk/*/release/*arm64-v8a*.apk
+          path: AristaVpn/app/build/outputs/apk/playstore/release/*arm64-v8a*.apk
 
+          if-no-files-found: error
       - name: Upload armeabi-v7a APK
         if: success()
         uses: actions/upload-artifact@v7
         with:
           name: armeabi-v7a
-          path: AristaVpn/app/build/outputs/apk/*/release/*armeabi-v7a*.apk
+          path: AristaVpn/app/build/outputs/apk/playstore/release/*armeabi-v7a*.apk
 
+          if-no-files-found: error
       - name: Upload x86 APK
         if: success()
         uses: actions/upload-artifact@v7
         with:
           name: x86
-          path: AristaVpn/app/build/outputs/apk/*/release/*_x86.apk
+          path: AristaVpn/app/build/outputs/apk/playstore/release/*_x86.apk
           if-no-files-found: error
 
       - name: Upload x86_64 APK
@@ -134,7 +136,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: x86_64
-          path: AristaVpn/app/build/outputs/apk/*/release/*_x86_64.apk
+          path: AristaVpn/app/build/outputs/apk/playstore/release/*_x86_64.apk
           if-no-files-found: error
 
       - name: Upload universal APK
@@ -142,8 +144,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: universal-apk
-          path: AristaVpn/app/build/outputs/apk/*/release/*universal*.apk
+          path: AristaVpn/app/build/outputs/apk/playstore/release/*universal*.apk
 
+          if-no-files-found: error
   sign-and-release:
     needs: build
     runs-on: ubuntu-26.04
