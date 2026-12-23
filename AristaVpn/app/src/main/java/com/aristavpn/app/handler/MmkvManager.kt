@@ -12,6 +12,7 @@ import com.tencent.mmkv.MMKV
 import com.tencent.mmkv.MMKVHandler
 import com.tencent.mmkv.MMKVLogLevel
 import com.tencent.mmkv.MMKVRecoverStrategic
+import com.aristavpn.app.AppConfig
 import com.aristavpn.app.AppConfig.DEFAULT_SUBSCRIPTION_ID
 import com.aristavpn.app.AppConfig.PREF_IS_BOOTED
 import com.aristavpn.app.AppConfig.PREF_ROUTING_RULESET
