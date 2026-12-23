@@ -10,9 +10,19 @@ import org.junit.jupiter.api.Test
 class MainImportMenuTest {
 
     @Test
-    fun tvMoreMenuLeavesRestartToTheToolbarAndOmitsDeleteAll() {
-        assertEquals(listOf(MainMoreMenuAction.RestartService, MainMoreMenuAction.DeleteAll, MainMoreMenuAction.UpdateSubscriptionsMore),
-            MainMoreMenuAction.entries - tvMoreMenuActions.toSet())
+    fun tvMoreMenuOmitsActionsHiddenFromTheMobileAndTvMenus() {
+        assertEquals(
+            listOf(
+                MainMoreMenuAction.RestartService,
+                MainMoreMenuAction.DeleteAll,
+                MainMoreMenuAction.DeleteInvalid,
+                MainMoreMenuAction.ExportAll,
+                MainMoreMenuAction.LocateSelected,
+                MainMoreMenuAction.TestAll,
+                MainMoreMenuAction.UpdateSubscriptionsMore,
+            ),
+            MainMoreMenuAction.entries - tvMoreMenuActions.toSet(),
+        )
     }
 
     @Test
