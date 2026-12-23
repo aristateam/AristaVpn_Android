@@ -23,9 +23,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 class SubscriptionUpdateService : Service() {
@@ -41,7 +44,7 @@ class SubscriptionUpdateService : Service() {
 
     // manage active batch workers so each batch is independent and cancellable
     private val activeWorkers = Collections.synchronizedList(mutableListOf<RealPingWorkerService>())
-    private val activeSubscriptionIds = Collections.synchronizedSet(mutableSetOf<String>())
+    private val subscriptionMutexes = ConcurrentHashMap<String, Mutex>()
 
     private val updateSemaphore = Semaphore(2)
 
@@ -71,13 +74,14 @@ class SubscriptionUpdateService : Service() {
             getString(R.string.app_name)
         )
         val message = intent?.serializable<SubscriptionUpdateMessage>("content")
+        val requestId = intent?.getStringExtra(MessageHelper.EXTRA_REQUEST_ID)
         if (message == null) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
 
         when (message.key) {
-            AppConfig.MSG_SUB_UPDATE_START -> handleUpdateStart(message)
+            AppConfig.MSG_SUB_UPDATE_START -> handleUpdateStart(message, requestId)
             AppConfig.MSG_SUB_UPDATE_CANCEL -> {
                 NotificationHelper.stopForeground(this)
                 stopSelf(startId)
@@ -91,7 +95,7 @@ class SubscriptionUpdateService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun handleUpdateStart(message: SubscriptionUpdateMessage) {
+    private fun handleUpdateStart(message: SubscriptionUpdateMessage, requestId: String?) {
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService starting update task for ${message.subIds.size} subscriptions")
 
         runningTasks.incrementAndGet()
@@ -99,21 +103,21 @@ class SubscriptionUpdateService : Service() {
             updateSemaphore.withPermit {
                 try {
                     message.subIds.forEach { subId ->
-                        if (!activeSubscriptionIds.add(subId)) {
-                            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: skipping overlapping update for $subId")
-                            return@forEach
-                        }
-                        try {
+                        val subscriptionMutex = subscriptionMutexes.computeIfAbsent(subId) { Mutex() }
+                        subscriptionMutex.withLock {
                             updateSingle(subId, message.forcedUpdate)
-                        } finally {
-                            activeSubscriptionIds.remove(subId)
                         }
                     }
                 } catch (e: Exception) {
                     LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService update failed", e)
                 } finally {
+                    MessageHelper.sendMsg2UI(
+                        this@SubscriptionUpdateService,
+                        AppConfig.MSG_SUB_UPDATE_FINISH,
+                        message.subIds.singleOrNull().orEmpty(),
+                        requestId
+                    )
                     if (runningTasks.decrementAndGet() == 0 && activeWorkers.isEmpty()) {
-                        MessageHelper.sendMsg2UI(this@SubscriptionUpdateService, AppConfig.MSG_SUB_UPDATE_FINISH, "")
                         NotificationHelper.stopForeground(this@SubscriptionUpdateService)
                         stopSelf()
                     }
