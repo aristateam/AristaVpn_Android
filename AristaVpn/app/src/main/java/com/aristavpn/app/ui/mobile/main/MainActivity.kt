@@ -1,23 +1,31 @@
 package com.aristavpn.app.ui.mobile.main
 
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import com.aristavpn.app.AppConfig
 import com.aristavpn.app.R
 import com.aristavpn.app.core.LauncherManager
+import com.aristavpn.app.dto.SubscriptionUpdateMessage
 import com.aristavpn.app.dto.entities.ProfileItem
 import com.aristavpn.app.enums.EConfigType
 import com.aristavpn.app.enums.PermissionType
 import com.aristavpn.app.extension.toast
+import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.SettingsChangeManager
 import com.aristavpn.app.handler.SettingsManager
+import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.helper.QRCodeScanContract
 import com.aristavpn.app.ui.mobile.AboutActivity
 import com.aristavpn.app.ui.mobile.PerAppProxyActivity
@@ -54,9 +62,15 @@ open class MainActivity : HelperBaseComponentActivity() {
         if (text != null) mainViewModel.onAction(MainAction.ImportBatchConfig(text))
     }
 
+    private val startPreparationHandler = Handler(Looper.getMainLooper())
+    private var pendingStartReceiver: BroadcastReceiver? = null
+    private var pendingStartTimeout: Runnable? = null
+    private var pendingStartSubscriptionId: String? = null
+    private var pendingStartRequestId: String? = null
+
     private val requestVpnPermission =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            if (it.resultCode == RESULT_OK) startV2Ray()
+            if (it.resultCode == RESULT_OK) prepareSelectedSubscriptionThenStart()
         }
 
     private val profileEditorLauncher =
@@ -137,6 +151,7 @@ open class MainActivity : HelperBaseComponentActivity() {
             }
 
             is MainAction.SelectGroup -> {
+                cancelPendingStartPreparation()
                 val state = mainViewModel.uiState.value
                 if (state.isRunning && state.selectedGroupId != action.groupId) {
                     LauncherManager.stopService(this)
@@ -171,11 +186,98 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     private fun requestServiceStart() {
         if (!SettingsManager.isVpnMode()) {
-            startV2Ray()
+            prepareSelectedSubscriptionThenStart()
             return
         }
         val intent = VpnService.prepare(this)
-        if (intent == null) startV2Ray() else requestVpnPermission.launch(intent)
+        if (intent == null) prepareSelectedSubscriptionThenStart()
+        else requestVpnPermission.launch(intent)
+    }
+
+    private fun prepareSelectedSubscriptionThenStart() {
+        if (pendingStartReceiver != null) return
+
+        val subscriptionId = mainViewModel.uiState.value.selectedGroupId
+        if (subscriptionId.isBlank()) {
+            startV2Ray()
+            return
+        }
+
+        val subscription = MmkvManager.decodeSubscription(subscriptionId)
+        if (subscription == null || !subscription.enabled || subscription.url.isBlank()) {
+            toast(R.string.toast_config_file_invalid)
+            return
+        }
+
+        val requestId = java.util.UUID.randomUUID().toString()
+        pendingStartSubscriptionId = subscriptionId
+        pendingStartRequestId = requestId
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context?, intent: Intent?) {
+                if (intent?.getStringExtra(MessageHelper.EXTRA_REQUEST_ID) != requestId ||
+                    intent.getStringExtra("content") != subscriptionId
+                ) return
+
+                cancelPendingStartPreparation()
+                if (mainViewModel.uiState.value.selectedGroupId != subscriptionId) return
+
+                val guids = MmkvManager.decodeServerList(subscriptionId)
+                val available = guids.filter { guid ->
+                    MmkvManager.decodeServerConfig(guid) != null &&
+                        (MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L) >= 0L
+                }
+                val bestGuid = available.mapNotNull { guid ->
+                    val delay = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
+                    if (delay > 0L) guid to delay else null
+                }.minByOrNull { it.second }?.first ?: available.firstOrNull()
+
+                if (bestGuid.isNullOrBlank()) {
+                    toast(R.string.toast_config_file_invalid)
+                    return
+                }
+
+                MmkvManager.setSelectServer(bestGuid)
+                mainViewModel.refreshSelectedGuid()
+                startV2Ray()
+            }
+        }
+
+        pendingStartReceiver = receiver
+        ContextCompat.registerReceiver(
+            this,
+            receiver,
+            IntentFilter(AppConfig.BROADCAST_ACTION_ACTIVITY),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+
+        val timeout = Runnable {
+            cancelPendingStartPreparation()
+            toast(R.string.toast_failure)
+        }
+        pendingStartTimeout = timeout
+        startPreparationHandler.postDelayed(timeout, 4 * 60 * 1000L)
+
+        MessageHelper.sendMsg2SubscriptionService(
+            this,
+            SubscriptionUpdateMessage(
+                key = AppConfig.MSG_SUB_UPDATE_START,
+                forcedUpdate = false,
+                subIds = listOf(subscriptionId),
+                requestId = requestId
+            )
+        )
+    }
+
+    private fun cancelPendingStartPreparation() {
+        pendingStartTimeout?.let(startPreparationHandler::removeCallbacks)
+        pendingStartTimeout = null
+        pendingStartReceiver?.let { receiver ->
+            runCatching { unregisterReceiver(receiver) }
+        }
+        pendingStartReceiver = null
+        pendingStartSubscriptionId = null
+        pendingStartRequestId = null
     }
 
     private fun handleLayoutTestClick() {
@@ -262,6 +364,11 @@ open class MainActivity : HelperBaseComponentActivity() {
             mainViewModel.updateSelectedGuid(guid)
             LauncherManager.restartService(this)
         }
+    }
+
+    override fun onDestroy() {
+        cancelPendingStartPreparation()
+        super.onDestroy()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
