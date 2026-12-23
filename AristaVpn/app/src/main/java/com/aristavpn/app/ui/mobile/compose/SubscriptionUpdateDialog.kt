@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aristavpn.app.AppConfig
 import com.aristavpn.app.R
+import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.MmkvManager.rememberMmkvBool
 import com.aristavpn.app.vm.SubscriptionUpdateViewModel
 
@@ -181,6 +182,10 @@ fun SubscriptionUpdateDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(
                     onClick = {
+                        MmkvManager.encodeSettings(AppConfig.PREF_UPDATE_SUBSCRIPTION, updateSubscription)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, autoTestAfterUpdateSubscription)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_SORT_AFTER_TEST, autoSortAfterTest)
                         if (selectedSubscription != null) {
                             updateViewModel.updateSubscriptionsMore(
                                 subIds = listOf(selectedGroupId),
@@ -193,7 +198,13 @@ fun SubscriptionUpdateDialog(
                     Text(text = stringResource(R.string.subscription_cycle_update_now))
                 }
                 TextButton(
-                    onClick = onCycleToggle,
+                    onClick = {
+                        MmkvManager.encodeSettings(AppConfig.PREF_UPDATE_SUBSCRIPTION, updateSubscription)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, autoTestAfterUpdateSubscription)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_SORT_AFTER_TEST, autoSortAfterTest)
+                        onCycleToggle()
+                    },
                     enabled = selectedSubscription != null || isCycleRunning
                 ) {
                     Text(
