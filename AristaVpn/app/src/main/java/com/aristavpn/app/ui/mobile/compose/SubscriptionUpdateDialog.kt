@@ -161,18 +161,18 @@ fun SubscriptionUpdateDialog(
                     checked = autoRemoveInvalidAfterTest,
                     onCheckedChange = { autoRemoveInvalidAfterTest = it }
                 )
-                Text(
-                    text = stringResource(R.string.subscription_cycle_interval),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                )
-
                 CompactSettingsSwitchItem(
                     title = stringResource(R.string.title_pref_auto_sort_after_test),
                     summary = stringResource(R.string.summary_pref_auto_sort_after_test),
                     checked = autoSortAfterTest,
                     onCheckedChange = { autoSortAfterTest = it }
+                )
+
+                Text(
+                    text = stringResource(R.string.subscription_cycle_interval),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                 )
             }
         },
