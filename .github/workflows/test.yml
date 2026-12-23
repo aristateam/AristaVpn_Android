@@ -54,7 +54,7 @@ jobs:
           cp -r libs AristaVpn/app/
 
       - name: Setup Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: AndroidLibXrayLite/go.mod
 
