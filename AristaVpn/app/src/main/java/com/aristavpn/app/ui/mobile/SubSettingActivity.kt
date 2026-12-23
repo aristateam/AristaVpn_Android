@@ -31,6 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -357,16 +359,23 @@ fun SubSettingScreen(
 
     if (showUpdateDialog) {
         val selectedGroupId = MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID).orEmpty()
-        val isCycleRunning = SubscriptionUpdater.isSelectedCycleEnabled() &&
-            SubscriptionUpdater.selectedCycleSubscriptionId() == selectedGroupId
+        var isCycleRunning by remember(selectedGroupId) {
+            mutableStateOf(
+                SubscriptionUpdater.isSelectedCycleEnabled() &&
+                    SubscriptionUpdater.selectedCycleSubscriptionId() == selectedGroupId
+            )
+        }
         SubscriptionUpdateDialog(
             selectedGroupId = selectedGroupId,
             isCycleRunning = isCycleRunning,
             onCycleToggle = {
                 if (isCycleRunning) {
                     SubscriptionUpdater.stopSelectedCycle()
+                    isCycleRunning = false
                 } else if (selectedGroupId.isNotBlank()) {
                     SubscriptionUpdater.startSelectedCycle(subId = selectedGroupId)
+                    isCycleRunning = SubscriptionUpdater.isSelectedCycleEnabled() &&
+                        SubscriptionUpdater.selectedCycleSubscriptionId() == selectedGroupId
                 }
             },
             onLoadingStateChanged = { loading -> viewModel.setLoading(loading) },
