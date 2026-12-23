@@ -101,8 +101,8 @@ class SubscriptionUpdateService : Service() {
 
         runningTasks.incrementAndGet()
         serviceScope.launch {
-            updateSemaphore.withPermit {
-                try {
+            try {
+                updateSemaphore.withPermit {
                     message.subIds.forEach { subId ->
                         val subscriptionMutex = subscriptionMutexes.computeIfAbsent(subId) { Mutex() }
                         subscriptionMutex.withLock {
@@ -112,19 +112,19 @@ class SubscriptionUpdateService : Service() {
                             }
                         }
                     }
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService update failed", e)
-                } finally {
-                    MessageHelper.sendMsg2UI(
-                        this@SubscriptionUpdateService,
-                        AppConfig.MSG_SUB_UPDATE_FINISH,
-                        message.subIds.singleOrNull().orEmpty(),
-                        requestId
-                    )
-                    if (runningTasks.decrementAndGet() == 0 && activeWorkers.isEmpty()) {
-                        NotificationHelper.stopForeground(this@SubscriptionUpdateService)
-                        stopSelf()
-                    }
+                }
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService update failed", e)
+            } finally {
+                MessageHelper.sendMsg2UI(
+                    this@SubscriptionUpdateService,
+                    AppConfig.MSG_SUB_UPDATE_FINISH,
+                    message.subIds.singleOrNull().orEmpty(),
+                    requestId
+                )
+                if (runningTasks.decrementAndGet() == 0 && activeWorkers.isEmpty()) {
+                    NotificationHelper.stopForeground(this@SubscriptionUpdateService)
+                    stopSelf()
                 }
             }
         }
