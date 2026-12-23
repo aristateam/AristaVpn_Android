@@ -136,6 +136,13 @@ open class MainActivity : HelperBaseComponentActivity() {
                 finishAndRemoveTask()
             }
 
+            is MainAction.SelectGroup -> {
+                val state = mainViewModel.uiState.value
+                if (state.isRunning && state.selectedGroupId != action.groupId) {
+                    LauncherManager.stopService(this)
+                }
+                mainViewModel.onAction(action)
+            }
             is MainAction.SelectServer -> setSelectServer(action.guid)
             is MainAction.EditServer -> editServer(action.guid, action.profile)
             else -> mainViewModel.onAction(action)
