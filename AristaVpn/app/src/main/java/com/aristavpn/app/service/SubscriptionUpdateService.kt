@@ -41,6 +41,7 @@ class SubscriptionUpdateService : Service() {
 
     // manage active batch workers so each batch is independent and cancellable
     private val activeWorkers = Collections.synchronizedList(mutableListOf<RealPingWorkerService>())
+    private val activeSubscriptionIds = Collections.synchronizedSet(mutableSetOf<String>())
 
     private val updateSemaphore = Semaphore(2)
 
@@ -98,7 +99,15 @@ class SubscriptionUpdateService : Service() {
             updateSemaphore.withPermit {
                 try {
                     message.subIds.forEach { subId ->
-                        updateSingle(subId, message.forcedUpdate)
+                        if (!activeSubscriptionIds.add(subId)) {
+                            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: skipping overlapping update for $subId")
+                            return@forEach
+                        }
+                        try {
+                            updateSingle(subId, message.forcedUpdate)
+                        } finally {
+                            activeSubscriptionIds.remove(subId)
+                        }
                     }
                 } catch (e: Exception) {
                     LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService update failed", e)
