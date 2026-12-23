@@ -578,6 +578,7 @@ class MainViewModel(
                         groups = groups,
                         selectedGroupId = selectedGroup,
                         selectedGuid = getSelectServer(),
+                        isSubscriptionCycleRunning = isSelectedCycleActiveFor(selectedGroup),
                     )
                 }
                 groups.forEach { mutableServerGroupState(it.id) }
@@ -822,13 +823,26 @@ class MainViewModel(
         if (_uiState.value.groups.none { it.id == id }) return
         mutableServerGroupState(id)
         if (uiState.value.selectedGroupId != id) {
+            SubscriptionUpdater.onSelectedSubscriptionChanged(app, id)
             setSelectedSubscriptionId(id)
-            _uiState.update { it.copy(selectedGroupId = id) }
+            _uiState.update {
+                it.copy(
+                    selectedGroupId = id,
+                    isSubscriptionCycleRunning = isSelectedCycleActiveFor(id)
+                )
+            }
         }
         selectedGroupLoadJob?.cancel()
         selectedGroupLoadJob = viewModelScope.launch(ioDispatcher) {
             try {
-                updateGroupUi(id, loadGroup(id))
+                val servers = loadGroup(id)
+                updateGroupUi(id, servers)
+                val selected = getSelectServer()
+                if (selected == null || servers.none { it.guid == selected }) {
+                    val nextGuid = servers.firstOrNull()?.guid
+                    if (nextGuid != null) setSelectServer(nextGuid)
+                    _uiState.update { it.copy(selectedGuid = nextGuid) }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -836,6 +850,22 @@ class MainViewModel(
             }
         }
     }
+
+    fun toggleSelectedSubscriptionCycle() {
+        val groupId = uiState.value.selectedGroupId
+        if (groupId.isBlank()) return
+        if (uiState.value.isSubscriptionCycleRunning) {
+            SubscriptionUpdater.stopSelectedCycle(app)
+        } else {
+            SubscriptionUpdater.startSelectedCycle(app, groupId)
+        }
+        _uiState.update { it.copy(isSubscriptionCycleRunning = isSelectedCycleActiveFor(groupId)) }
+    }
+
+    private fun isSelectedCycleActiveFor(groupId: String): Boolean =
+        groupId.isNotBlank() &&
+            SubscriptionUpdater.isSelectedCycleEnabled() &&
+            SubscriptionUpdater.selectedCycleSubscriptionId() == groupId
 
     fun reloadAllGroups(groupIds: List<String>) {
         reloadJob?.cancel()
