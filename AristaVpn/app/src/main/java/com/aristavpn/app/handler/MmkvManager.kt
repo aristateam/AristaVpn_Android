@@ -841,7 +841,12 @@ object MmkvManager {
      * @return The settings value.
      */
     fun decodeSettingsString(key: String): String? {
-        return settingsStorage.decodeString(key)
+        val defaultValue = if (key == AppConfig.PREF_REAL_PING_CONCURRENCY) {
+            AppConfig.DEFAULT_REAL_PING_CONCURRENCY
+        } else {
+            null
+        }
+        return settingsStorage.decodeString(key, defaultValue)
     }
 
     /**
@@ -852,7 +857,12 @@ object MmkvManager {
      * @return The settings value.
      */
     fun decodeSettingsString(key: String, defaultValue: String?): String? {
-        return settingsStorage.decodeString(key, defaultValue)
+        val resolvedDefault = if (key == AppConfig.PREF_REAL_PING_CONCURRENCY) {
+            AppConfig.DEFAULT_REAL_PING_CONCURRENCY
+        } else {
+            defaultValue
+        }
+        return settingsStorage.decodeString(key, resolvedDefault)
     }
 
     /**
@@ -895,7 +905,7 @@ object MmkvManager {
      * @return The settings value.
      */
     fun decodeSettingsBool(key: String): Boolean {
-        return settingsStorage.decodeBool(key, false)
+        return decodeSettingsBool(key, false)
     }
 
     /**
@@ -906,7 +916,14 @@ object MmkvManager {
      * @return The settings value.
      */
     fun decodeSettingsBool(key: String, defaultValue: Boolean): Boolean {
-        return settingsStorage.decodeBool(key, defaultValue)
+        val resolvedDefault = when (key) {
+            AppConfig.PREF_SPEED_ENABLED -> AppConfig.DEFAULT_SPEED_ENABLED
+            AppConfig.PREF_DOUBLE_COLUMN_DISPLAY -> AppConfig.DEFAULT_DOUBLE_COLUMN_DISPLAY
+            AppConfig.PREF_GROUP_ALL_DISPLAY -> AppConfig.DEFAULT_GROUP_ALL_DISPLAY
+            AppConfig.PREF_DYNAMIC_COLOR -> AppConfig.DEFAULT_DYNAMIC_COLOR
+            else -> defaultValue
+        }
+        return settingsStorage.decodeBool(key, resolvedDefault)
     }
 
     /**
