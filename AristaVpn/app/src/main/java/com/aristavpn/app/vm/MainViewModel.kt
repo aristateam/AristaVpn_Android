@@ -568,6 +568,7 @@ class MainViewModel(
                     )
                 }
                 val selectedGroup = resolveSelectedGroup(groups)
+                SubscriptionUpdater.onSelectedSubscriptionChanged(app, selectedGroup)
                 val validIds = groups.mapTo(HashSet()) { it.id }
                 groupUiFlows.keys.removeAll { it !in validIds }
                 groupServerFlows.keys.removeAll { it !in validIds }
