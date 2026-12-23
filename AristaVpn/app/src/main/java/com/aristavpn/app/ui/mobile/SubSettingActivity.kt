@@ -114,6 +114,9 @@ fun SubSettingScreen(
     onShareClipboard: (String) -> Unit
 ) {
     val subscriptions by viewModel.subsFlow.collectAsStateWithLifecycle()
+    val visibleSubscriptions = remember(subscriptions) {
+        subscriptions.filterNot { it.guid == AppConfig.DEFAULT_SUBSCRIPTION_ID }
+    }
     var showMenu by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var removeTarget by remember { mutableStateOf<SubscriptionDeleteTarget?>(null) }
@@ -179,7 +182,7 @@ fun SubSettingScreen(
             contentPadding = NavigationBarsBottomPadding()
         ) {
             itemsIndexed(
-                items = subscriptions,
+                items = visibleSubscriptions,
                 key = { _, item -> item.guid }
             ) { _, subCache ->
                 ReorderableItem(reorderableState, key = subCache.guid) { isDragging ->

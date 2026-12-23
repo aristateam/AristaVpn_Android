@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aristavpn.app.AppConfig
 import com.aristavpn.app.R
 import com.aristavpn.app.dto.entities.SubscriptionCache
 import com.aristavpn.app.ui.tv.compose.DpadReorderItem
@@ -78,13 +79,16 @@ internal fun TvSubscriptionList(
     onUpdateMore: (List<String>) -> Unit
 ) {
     val groups by subscriptions.subsFlow.collectAsStateWithLifecycle()
+    val visibleGroups = remember(groups) {
+        groups.filterNot { it.guid == AppConfig.DEFAULT_SUBSCRIPTION_ID }
+    }
     val bitmap by subscriptions.qrCode.collectAsStateWithLifecycle()
-    val ids = remember(groups) { groups.map { it.guid } }
+    val ids = remember(visibleGroups) { visibleGroups.map { it.guid } }
     val toolbar = remember { toolbarControls.associateWith { FocusRequester() } }
     val back = toolbar.getValue(SubscriptionControl.Back)
     val targets = rememberDpadFocusTargets(ids) { linkedControls.associateWith { FocusRequester() } }
-    val rowTargets = remember(groups, targets) {
-        groups.associate { (id, group) ->
+    val rowTargets = remember(visibleGroups, targets) {
+        visibleGroups.associate { (id, group) ->
             val controls = if (group.url.isBlank()) localControls else linkedControls
             id to controls.associateWith(targets.getValue(id)::getValue)
         }
@@ -169,10 +173,10 @@ internal fun TvSubscriptionList(
     }) { padding ->
         LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).padding(horizontal = 48.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (ready && groups.isEmpty()) {
+            if (ready && visibleGroups.isEmpty()) {
                 item { Text(stringResource(R.string.title_update_subscription_no_subscription), Modifier.padding(16.dp)) }
             }
-            itemsIndexed(groups, key = { _, group -> group.guid }) { index, (id, group) ->
+            itemsIndexed(visibleGroups, key = { _, group -> group.guid }) { index, (id, group) ->
                 val handles = rowTargets.getValue(id)
                 val navigation: @Composable (SubscriptionControl) -> Modifier = { control ->
                     val target = handles.getValue(control)
@@ -181,7 +185,7 @@ internal fun TvSubscriptionList(
                         .dpadVerticalFocusNavigation({ targetFor(ids.getOrNull(index - 1), control)?.let(requestRow) ?: back.requestFocus() },
                             { targetFor(ids.getOrNull(index + 1), control)?.let(requestRow) ?: true })
                 }
-                val movement = DpadReorderItem(reorder, id, index, groups.size, ::verticalDpadReorderTarget) { _, to ->
+                val movement = DpadReorderItem(reorder, id, index, visibleGroups.size, ::verticalDpadReorderTarget) { _, to ->
                     ids.getOrNull(to)?.let { subscriptions.moveById(id, it) }
                 }
                 Column(Modifier.zIndex(if (reorder.isMoving(id)) 1f else 0f)) {
@@ -197,7 +201,7 @@ internal fun TvSubscriptionList(
     }
 
     val dismiss = { dialog = null }
-    val selected = groups.find { it.guid == focusedId }
+    val selected = visibleGroups.find { it.guid == focusedId }
     if (ready) {
         when (dialog) {
             SubscriptionControl.UpdateMore -> {

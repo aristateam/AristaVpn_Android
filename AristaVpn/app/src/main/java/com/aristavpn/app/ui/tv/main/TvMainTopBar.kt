@@ -46,7 +46,7 @@ import com.aristavpn.app.R
 import com.aristavpn.app.ui.mobile.compose.colorFabActive
 import com.aristavpn.app.ui.mobile.compose.verticalScrollbar
 import com.aristavpn.app.ui.mobile.main.MainAction
-import com.aristavpn.app.ui.mobile.main.component.ImportMenuAction
+import com.aristavpn.app.ui.mobile.main.component.visibleMainMoreMenuActions
 import com.aristavpn.app.ui.mobile.main.component.MainMoreMenuAction
 import com.aristavpn.app.ui.tv.compose.DpadHorizontalDirection
 import com.aristavpn.app.ui.tv.compose.TvIconButton
@@ -59,10 +59,14 @@ import com.aristavpn.app.ui.tv.compose.dpadTopBarFocusNavigation
 import com.aristavpn.app.ui.tv.compose.dpadVerticalFocusNavigation
 import com.aristavpn.app.ui.tv.compose.rememberTvTextFieldState
 
-internal val tvMoreMenuActions = MainMoreMenuAction.entries - setOf(MainMoreMenuAction.RestartService, MainMoreMenuAction.DeleteAll, MainMoreMenuAction.UpdateSubscriptionsMore)
+internal val tvMoreMenuActions = visibleMainMoreMenuActions - setOf(
+    MainMoreMenuAction.RestartService,
+    MainMoreMenuAction.DeleteAll,
+    MainMoreMenuAction.UpdateSubscriptionsMore,
+)
 
 internal enum class TvToolbarAction {
-    Start, Test, Search, Add, Restart, More;
+    Start, Test, Search, Restart, More;
 
     companion object {
         fun visible(isRunning: Boolean) = entries.filter { isRunning || it != Test }
@@ -195,12 +199,6 @@ internal fun TvMainTopBar(
                                     painterResource(R.drawable.ic_search_24dp), stringResource(R.string.menu_item_search),
                                     onSearchOpen, moveDownModifier.dpadOrderedFocusNavigation(focus, focusOrder), focus
                                 )
-
-                                TvToolbarAction.Add -> MenuButton(
-                                    painterResource(R.drawable.ic_add_24dp), stringResource(R.string.menu_item_add_config), focus
-                                ) { close ->
-                                    ImportMenuAction.entries.forEach { item -> TvMenuItem(item.labelRes) { close(); onAction(item.action) } }
-                                }
 
                                 TvToolbarAction.Restart -> TvIconButton(
                                     painterResource(R.drawable.ic_restore_24dp), stringResource(R.string.title_service_restart),

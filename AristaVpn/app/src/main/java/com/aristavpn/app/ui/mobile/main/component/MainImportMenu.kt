@@ -68,9 +68,16 @@ fun ImportMenuContent(onAction: (MainAction) -> Unit) = AppDropdownMenuItems(
     onSelected = { onAction(it.action) }
 )
 
+internal val visibleMainMoreMenuActions = MainMoreMenuAction.entries - setOf(
+    MainMoreMenuAction.DeleteInvalid,
+    MainMoreMenuAction.ExportAll,
+    MainMoreMenuAction.LocateSelected,
+    MainMoreMenuAction.TestAll,
+)
+
 @Composable
 fun MoreMenuContent(onSelected: (MainMoreMenuAction) -> Unit) = AppDropdownMenuItems(
-    items = MainMoreMenuAction.entries,
+    items = visibleMainMoreMenuActions,
     labelRes = { it.labelRes },
     onSelected = onSelected
 )

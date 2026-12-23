@@ -19,7 +19,6 @@ import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.MmkvManager.rememberMmkvBool
 import com.aristavpn.app.handler.MmkvManager.rememberMmkvString
 import com.aristavpn.app.handler.SettingsChangeManager
-import com.aristavpn.app.root.RootManager
 import com.aristavpn.app.ui.mobile.compose.ThemeManager
 import com.aristavpn.app.vm.SettingsViewModel
 
@@ -65,7 +64,6 @@ internal fun TvSettingsRows.TvSettingsForm(
     var observatoryLeastLoadTimeout by rememberMmkvString(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_TIMEOUT, AppConfig.OBSERVATORY_LEAST_LOAD_TIMEOUT)
 
     var mode by rememberMmkvString(AppConfig.PREF_MODE, VPN)
-    var enableRootMode by rememberMmkvBool(AppConfig.PREF_ROOT_MODE_ENABLE, false)
 
     var hevTunLogLevel by rememberMmkvString(AppConfig.PREF_HEV_TUNNEL_LOGLEVEL, AppConfig.DEFAULT_HEV_TUNNEL_LOGLEVEL)
     var hevTunRwTimeout by rememberMmkvString(AppConfig.PREF_HEV_TUNNEL_RW_TIMEOUT, "")
@@ -79,9 +77,7 @@ internal fun TvSettingsRows.TvSettingsForm(
     var socksEnableUdp by rememberMmkvBool(AppConfig.PREF_SOCKS_ENABLE_UDP, AppConfig.DEFAULT_SOCKS_ENABLE_UDP)
     var proxySharing by rememberMmkvBool(AppConfig.PREF_PROXY_SHARING, false)
 
-    var confirmRemove by rememberMmkvBool(AppConfig.PREF_CONFIRM_REMOVE, false)
     var doubleColumnDisplay by rememberMmkvBool(AppConfig.PREF_DOUBLE_COLUMN_DISPLAY, false)
-    var groupAllDisplay by rememberMmkvBool(AppConfig.PREF_GROUP_ALL_DISPLAY, false)
     var language by remember {
         mutableStateOf(
             MmkvManager.decodeSettingsString(AppConfig.PREF_LANGUAGE, "auto") ?: "auto"
@@ -152,26 +148,11 @@ internal fun TvSettingsRows.TvSettingsForm(
     )
     if (uiSettingsExpanded) {
         SwitchRow(
-            title = stringResource(R.string.title_pref_confirm_remove),
-            summary = stringResource(R.string.summary_pref_confirm_remove),
-            checked = confirmRemove,
-            onCheckedChange = { confirmRemove = it }
-        )
-        SwitchRow(
             title = stringResource(R.string.title_pref_double_column_display),
             summary = stringResource(R.string.summary_pref_double_column_display),
             checked = doubleColumnDisplay,
             onCheckedChange = {
                 doubleColumnDisplay = it
-                SettingsChangeManager.makeSetupGroupTab()
-            }
-        )
-        SwitchRow(
-            title = stringResource(R.string.title_pref_group_all_display),
-            summary = stringResource(R.string.summary_pref_group_all_display),
-            checked = groupAllDisplay,
-            onCheckedChange = {
-                groupAllDisplay = it
                 SettingsChangeManager.makeSetupGroupTab()
             }
         )
@@ -608,24 +589,6 @@ internal fun TvSettingsRows.TvSettingsForm(
             values = modeValues,
             selectedValue = mode,
             onSelected = { mode = it }
-        )
-        MenuRow(
-            title = stringResource(R.string.title_mode_help),
-            onClick = onModeHelpClicked
-        )
-        SwitchRow(
-            title = stringResource(R.string.title_root_mode_enabled),
-            summary = stringResource(R.string.summary_root_mode_enabled),
-            checked = enableRootMode,
-            onCheckedChange = { newValue ->
-                if (newValue && !RootManager.cachedRoot()) {
-                    viewModel.checkAndRequestRoot {
-                        enableRootMode = true
-                    }
-                } else {
-                    enableRootMode = newValue
-                }
-            }
         )
     }
 }
