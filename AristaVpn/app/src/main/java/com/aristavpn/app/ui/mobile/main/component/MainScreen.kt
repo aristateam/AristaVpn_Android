@@ -175,10 +175,15 @@ fun MainScreen(
             },
             floatingActionButton = {},
         ) { innerPadding ->
+            val layoutDirection = LocalLayoutDirection.current
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
+                    .padding(
+                        start = innerPadding.calculateStartPadding(layoutDirection),
+                        top = innerPadding.calculateTopPadding(),
+                        end = innerPadding.calculateEndPadding(layoutDirection)
+                    )
             ) {
                 val upperPanelHeight = maxHeight * 0.5f
                 Column(Modifier.fillMaxSize()) {
