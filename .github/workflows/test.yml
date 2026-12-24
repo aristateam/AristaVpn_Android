@@ -99,28 +99,27 @@ jobs:
         run: ./gradlew assemblePlaystoreRelease --stacktrace
 
       - name: Sign release APKs with temporary CI key
-        env:
-          CI_KEYSTORE_PASSWORD: ${{ secrets.CI_KEYSTORE_PASSWORD || 'AristaTemporaryCIKey2026' }}
         run: |
           set -euo pipefail
+          CI_KEYSTORE_PASSWORD="$(openssl rand -base64 32)"
           KEYSTORE="$RUNNER_TEMP/arista-ci-release.jks"
-          keytool -genkeypair -v \\
-            -keystore "$KEYSTORE" \\
-            -storepass "$CI_KEYSTORE_PASSWORD" \\
-            -keypass "$CI_KEYSTORE_PASSWORD" \\
-            -alias arista-ci \\
-            -keyalg RSA -keysize 2048 -validity 10000 \\
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE" \
+            -storepass "$CI_KEYSTORE_PASSWORD" \
+            -keypass "$CI_KEYSTORE_PASSWORD" \
+            -alias arista-ci \
+            -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Arista CI Test, OU=CI, O=Arista, C=DE"
           BUILD_TOOLS="$ANDROID_HOME/build-tools/37.0.0"
           find AristaVpn/app/build/outputs/apk/playstore/release -name '*.apk' -print0 | while IFS= read -r -d '' apk; do
             aligned="${apk%.apk}-aligned.apk"
             "$BUILD_TOOLS/zipalign" -f -p 4 "$apk" "$aligned"
             mv "$aligned" "$apk"
-            "$BUILD_TOOLS/apksigner" sign \\
-              --ks "$KEYSTORE" \\
-              --ks-key-alias arista-ci \\
-              --ks-pass "pass:$CI_KEYSTORE_PASSWORD" \\
-              --key-pass "pass:$CI_KEYSTORE_PASSWORD" \\
+            "$BUILD_TOOLS/apksigner" sign \
+              --ks "$KEYSTORE" \
+              --ks-key-alias arista-ci \
+              --ks-pass "pass:$CI_KEYSTORE_PASSWORD" \
+              --key-pass "pass:$CI_KEYSTORE_PASSWORD" \
               "$apk"
             "$BUILD_TOOLS/apksigner" verify --verbose "$apk"
           done
