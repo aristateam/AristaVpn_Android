@@ -94,9 +94,44 @@ jobs:
         working-directory: AristaVpn
         run: ./gradlew test --stacktrace
 
-      - name: Build debug APKs
+      - name: Build Play Store release APKs
         working-directory: AristaVpn
-        run: ./gradlew assemblePlaystoreDebug assembleFdroidDebug --stacktrace
+        run: ./gradlew assemblePlaystoreRelease --stacktrace
+
+      - name: Sign release APKs with temporary CI key
+        env:
+          CI_KEYSTORE_PASSWORD: ${{ secrets.CI_KEYSTORE_PASSWORD || 'AristaTemporaryCIKey2026' }}
+        run: |
+          set -euo pipefail
+          KEYSTORE="$RUNNER_TEMP/arista-ci-release.jks"
+          keytool -genkeypair -v \\
+            -keystore "$KEYSTORE" \\
+            -storepass "$CI_KEYSTORE_PASSWORD" \\
+            -keypass "$CI_KEYSTORE_PASSWORD" \\
+            -alias arista-ci \\
+            -keyalg RSA -keysize 2048 -validity 10000 \\
+            -dname "CN=Arista CI Test, OU=CI, O=Arista, C=DE"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/37.0.0"
+          find AristaVpn/app/build/outputs/apk/playstore/release -name '*.apk' -print0 | while IFS= read -r -d '' apk; do
+            aligned="${apk%.apk}-aligned.apk"
+            "$BUILD_TOOLS/zipalign" -f -p 4 "$apk" "$aligned"
+            mv "$aligned" "$apk"
+            "$BUILD_TOOLS/apksigner" sign \\
+              --ks "$KEYSTORE" \\
+              --ks-key-alias arista-ci \\
+              --ks-pass "pass:$CI_KEYSTORE_PASSWORD" \\
+              --key-pass "pass:$CI_KEYSTORE_PASSWORD" \\
+              "$apk"
+            "$BUILD_TOOLS/apksigner" verify --verbose "$apk"
+          done
+
+      - name: Upload Play Store release APKs
+        uses: actions/upload-artifact@v7
+        with:
+          name: AristaVpn-PlayStore-Release-PR
+          path: AristaVpn/app/build/outputs/apk/playstore/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload test results
         if: always()
