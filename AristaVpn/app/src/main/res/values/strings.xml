@@ -565,4 +565,9 @@
     <string name="action_more">More</string>
     <string name="action_clear">Clear</string>
     <string name="connection_connected_tv">Connected</string>
+    <string name="subscription_cycle_selected">Selected</string>
+    <string name="subscription_cycle_start">Start</string>
+    <string name="subscription_cycle_stop">Stop</string>
+    <string name="subscription_cycle_update_now">Update now</string>
+    <string name="subscription_cycle_interval">Runs every 15 minutes while enabled.</string>
 </resources>

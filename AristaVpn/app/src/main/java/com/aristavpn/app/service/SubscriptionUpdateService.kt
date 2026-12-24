@@ -15,6 +15,7 @@ import com.aristavpn.app.extension.serializable
 import com.aristavpn.app.handler.AristaVpnConfigManager
 import com.aristavpn.app.handler.AppLocaleManager
 import com.aristavpn.app.handler.MmkvManager
+import com.aristavpn.app.handler.SubscriptionUpdater
 import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.helper.NotificationHelper
 import com.aristavpn.app.util.LogUtil
@@ -23,9 +24,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 class SubscriptionUpdateService : Service() {
@@ -41,6 +45,7 @@ class SubscriptionUpdateService : Service() {
 
     // manage active batch workers so each batch is independent and cancellable
     private val activeWorkers = Collections.synchronizedList(mutableListOf<RealPingWorkerService>())
+    private val subscriptionMutexes = ConcurrentHashMap<String, Mutex>()
 
     private val updateSemaphore = Semaphore(2)
 
@@ -70,13 +75,14 @@ class SubscriptionUpdateService : Service() {
             getString(R.string.app_name)
         )
         val message = intent?.serializable<SubscriptionUpdateMessage>("content")
+        val requestId = intent?.getStringExtra(MessageHelper.EXTRA_REQUEST_ID)
         if (message == null) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
 
         when (message.key) {
-            AppConfig.MSG_SUB_UPDATE_START -> handleUpdateStart(message)
+            AppConfig.MSG_SUB_UPDATE_START -> handleUpdateStart(message, requestId)
             AppConfig.MSG_SUB_UPDATE_CANCEL -> {
                 NotificationHelper.stopForeground(this)
                 stopSelf(startId)
@@ -90,24 +96,35 @@ class SubscriptionUpdateService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun handleUpdateStart(message: SubscriptionUpdateMessage) {
+    private fun handleUpdateStart(message: SubscriptionUpdateMessage, requestId: String?) {
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService starting update task for ${message.subIds.size} subscriptions")
 
         runningTasks.incrementAndGet()
         serviceScope.launch {
-            updateSemaphore.withPermit {
-                try {
+            try {
+                updateSemaphore.withPermit {
                     message.subIds.forEach { subId ->
-                        updateSingle(subId, message.forcedUpdate)
+                        val subscriptionMutex = subscriptionMutexes.computeIfAbsent(subId) { Mutex() }
+                        subscriptionMutex.withLock {
+                            updateSingle(subId, message.forcedUpdate)
+                            if (message.reconnectIfRunning) {
+                                reconnectToBestTestedServer(subId)
+                            }
+                        }
                     }
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService update failed", e)
-                } finally {
-                    if (runningTasks.decrementAndGet() == 0 && activeWorkers.isEmpty()) {
-                        MessageHelper.sendMsg2UI(this@SubscriptionUpdateService, AppConfig.MSG_SUB_UPDATE_FINISH, "")
-                        NotificationHelper.stopForeground(this@SubscriptionUpdateService)
-                        stopSelf()
-                    }
+                }
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService update failed", e)
+            } finally {
+                MessageHelper.sendMsg2UI(
+                    this@SubscriptionUpdateService,
+                    AppConfig.MSG_SUB_UPDATE_FINISH,
+                    message.subIds.singleOrNull().orEmpty(),
+                    requestId
+                )
+                if (runningTasks.decrementAndGet() == 0 && activeWorkers.isEmpty()) {
+                    NotificationHelper.stopForeground(this@SubscriptionUpdateService)
+                    stopSelf()
                 }
             }
         }
@@ -128,11 +145,11 @@ class SubscriptionUpdateService : Service() {
             content = getString(R.string.subscription_update_updating, subItem.remarks)
         )
 
-        if (forcedUpdate || MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, false)) {
+        if (forcedUpdate || MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, true)) {
             AristaVpnConfigManager.updateConfigViaSub(sub)
         }
 
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, false)) {
+        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)) {
             testSubscriptionServers(sub)
 
             if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
@@ -144,7 +161,7 @@ class SubscriptionUpdateService : Service() {
                 )
                 AristaVpnConfigManager.removeInvalidServer(subId)
             }
-            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)) {
+            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, true)) {
                 LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: sorting servers for ${subItem.remarks}")
                 showNotification(
                     context = this,
@@ -156,6 +173,25 @@ class SubscriptionUpdateService : Service() {
         }
 
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Finished ${subItem.remarks}")
+    }
+
+    private fun reconnectToBestTestedServer(subId: String) {
+        if (!SubscriptionUpdater.isSelectedCycleEnabled() ||
+            SubscriptionUpdater.selectedCycleSubscriptionId() != subId ||
+            !MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)
+        ) return
+
+        val bestGuid = MmkvManager.decodeServerList(subId).mapNotNull { guid ->
+            val profile = MmkvManager.decodeServerConfig(guid) ?: return@mapNotNull null
+            val delayMillis = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
+            if (delayMillis > 0L) guid to delayMillis else null
+        }.minByOrNull { it.second }?.first ?: return
+
+        if (MmkvManager.getSelectServer() == bestGuid) return
+
+        MmkvManager.setSelectServer(bestGuid)
+        LogUtil.i(AppConfig.TAG, "Subscription cycle selected a faster server for $subId: $bestGuid")
+        MessageHelper.sendMsg2Service(this, AppConfig.MSG_STATE_RESTART, "")
     }
 
     private suspend fun testSubscriptionServers(sub: SubscriptionCache) {
