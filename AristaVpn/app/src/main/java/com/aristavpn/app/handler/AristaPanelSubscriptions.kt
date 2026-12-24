@@ -5,8 +5,8 @@ import com.aristavpn.app.dto.entities.SubscriptionItem
 /**
  * Built-in AristaPanel subscription catalog.
  *
- * Stable IDs make initialization idempotent: existing user edits and custom subscriptions
- * are preserved, while newly added catalog entries are added on the next app launch.
+ * Stable IDs and a one-time installation marker preserve existing user edits and custom
+ * subscriptions without re-adding catalog entries that a user later removes.
  */
 internal object AristaPanelSubscriptions {
     private const val UPDATE_INTERVAL_MINUTES = 30L
