@@ -123,7 +123,14 @@ object SubscriptionUpdater {
         val intervalMillis = intervalMinutes * 60 * 1000L
         val now = System.currentTimeMillis()
         var initialDelayMillis = if (lastUpdated <= 0L) {
-            0L
+            // Stagger the first AristaPanel fetches across the interval so the 40 built-in
+            // subscriptions do not all download at once on first launch.
+            if (subId.startsWith("aristapanel_")) {
+                val staggerWindow = (intervalMinutes - 1L).coerceAtLeast(1L).toInt()
+                (Math.floorMod(subId.hashCode(), staggerWindow) + 1L) * 60_000L
+            } else {
+                0L
+            }
         } else {
             maxOf(0L, lastUpdated + intervalMillis - now)
         }
