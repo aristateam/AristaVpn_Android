@@ -127,7 +127,7 @@ object SubscriptionUpdater {
             // subscriptions do not all download at once on first launch.
             if (subId.startsWith("aristapanel_")) {
                 val staggerWindow = (intervalMinutes - 1L).coerceAtLeast(1L).toInt()
-                (Math.floorMod(subId.hashCode(), staggerWindow) + 1L) * 60_000L
+                ((subId.hashCode() and Int.MAX_VALUE) % staggerWindow + 1) * 60_000L
             } else {
                 0L
             }
