@@ -42,6 +42,7 @@ object SettingsManager {
         migrateServerListToSubscriptions()
         migrateHysteria2PinSHA256()
         migrateProxyChainProfileList()
+        AristaPanelSubscriptions.ensureInstalled()
     }
 
     /**
