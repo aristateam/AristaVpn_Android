@@ -10,6 +10,7 @@ import com.aristavpn.app.dto.entities.SubscriptionItem
  */
 internal object AristaPanelSubscriptions {
     private const val UPDATE_INTERVAL_MINUTES = 30L
+    private const val INSTALLED_KEY = "aristapanel_subscription_catalog_v1_installed"
 
     private data class SeedSubscription(
         val id: String,
@@ -61,6 +62,8 @@ internal object AristaPanelSubscriptions {
     )
 
     fun ensureInstalled() {
+        if (MmkvManager.decodeSettingsBool(INSTALLED_KEY, false)) return
+
         catalog.forEach { seed ->
             if (MmkvManager.decodeSubscription(seed.id) == null) {
                 MmkvManager.encodeSubscription(
@@ -75,5 +78,6 @@ internal object AristaPanelSubscriptions {
                 )
             }
         }
+        MmkvManager.encodeSettings(INSTALLED_KEY, true)
     }
 }
