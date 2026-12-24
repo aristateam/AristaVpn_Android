@@ -176,6 +176,7 @@ fun MainScreen(
             floatingActionButton = {},
         ) { innerPadding ->
             val layoutDirection = LocalLayoutDirection.current
+            val appLayoutDirection = layoutDirection
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
@@ -195,41 +196,49 @@ fun MainScreen(
                                 .fillMaxWidth()
                                 .height(upperPanelHeight)
                         ) {
-                            SubscriptionAccordion(
-                                groups = groups,
-                                selectedGroupId = uiState.selectedGroupId,
-                                mainViewModel = mainViewModel,
-                                onSelect = { onAction(MainAction.SelectGroup(it)) },
-                                modifier = Modifier.weight(0.35f)
-                            )
+                            androidx.compose.runtime.CompositionLocalProvider(
+                                LocalLayoutDirection provides appLayoutDirection
+                            ) {
+                                SubscriptionAccordion(
+                                    groups = groups,
+                                    selectedGroupId = uiState.selectedGroupId,
+                                    mainViewModel = mainViewModel,
+                                    onSelect = { onAction(MainAction.SelectGroup(it)) },
+                                    modifier = Modifier.weight(0.35f)
+                                )
+                            }
                             Spacer(Modifier.weight(0.05f))
                             Box(Modifier.weight(0.60f)) {
-                                val selectedGroup = groups.firstOrNull { it.id == uiState.selectedGroupId }
-                                    ?: groups.firstOrNull()
-                                if (selectedGroup != null) {
-                                    GroupPagerPage(
-                                        groupId = selectedGroup.id,
-                                        mainViewModel = mainViewModel,
-                                        selectedGuid = selectedGuid,
-                                        locateTarget = uiState.locateTarget,
-                                        doubleColumnDisplay = false,
-                                        searchQuery = searchQuery,
-                                        onSelectServer = { guid -> onAction(MainAction.SelectServer(guid)) },
-                                        onEditServer = { guid, profile -> onAction(MainAction.EditServer(guid, profile)) },
-                                        onShareServer = { guid, profile ->
-                                            shareTarget = Triple(guid, profile, false)
-                                        },
-                                        onMoreServer = { guid, profile ->
-                                            shareTarget = Triple(guid, profile, true)
-                                        },
-                                        onRemoveServer = removeServer,
-                                        contentPadding = PaddingValues(
-                                            start = 0.dp,
-                                            top = 0.dp,
-                                            end = 0.dp,
-                                            bottom = 8.dp
+                                androidx.compose.runtime.CompositionLocalProvider(
+                                    LocalLayoutDirection provides appLayoutDirection
+                                ) {
+                                    val selectedGroup = groups.firstOrNull { it.id == uiState.selectedGroupId }
+                                        ?: groups.firstOrNull()
+                                    if (selectedGroup != null) {
+                                        GroupPagerPage(
+                                            groupId = selectedGroup.id,
+                                            mainViewModel = mainViewModel,
+                                            selectedGuid = selectedGuid,
+                                            locateTarget = uiState.locateTarget,
+                                            doubleColumnDisplay = false,
+                                            searchQuery = searchQuery,
+                                            onSelectServer = { guid -> onAction(MainAction.SelectServer(guid)) },
+                                            onEditServer = { guid, profile -> onAction(MainAction.EditServer(guid, profile)) },
+                                            onShareServer = { guid, profile ->
+                                                shareTarget = Triple(guid, profile, false)
+                                            },
+                                            onMoreServer = { guid, profile ->
+                                                shareTarget = Triple(guid, profile, true)
+                                            },
+                                            onRemoveServer = removeServer,
+                                            contentPadding = PaddingValues(
+                                                start = 0.dp,
+                                                top = 0.dp,
+                                                end = 0.dp,
+                                                bottom = 8.dp
+                                            )
                                         )
-                                    )
+                                    }
                                 }
                             }
                         }
