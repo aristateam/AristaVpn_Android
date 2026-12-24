@@ -8,6 +8,7 @@ import com.aristavpn.app.AppConfig.ARISTA_PACKAGE
 import com.aristavpn.app.handler.AppLocaleManager
 import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.SettingsManager
+import com.aristavpn.app.handler.SubscriptionUpdater
 import com.aristavpn.app.ui.mobile.compose.ThemeManager
 
 class AristaVpnApplication : Application() {
@@ -44,6 +45,7 @@ class AristaVpnApplication : Application() {
 
         // Ensure critical preference defaults are present in MMKV early
         SettingsManager.initApp(this)
+        SubscriptionUpdater.sync(this)
 
         // Initialize theme state from MMKV
         ThemeManager.refresh()
