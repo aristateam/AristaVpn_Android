@@ -977,7 +977,7 @@ class MainViewModel(
 
     fun testAllRealPing(onlyTcp: Boolean = false) {
         val groupId = uiState.value.selectedGroupId
-        if (groupId.isBlank()) {
+        if (!onlyTcp && groupId.isBlank()) {
             toast(R.string.toast_select_subscription_for_real_delay)
             return
         }
