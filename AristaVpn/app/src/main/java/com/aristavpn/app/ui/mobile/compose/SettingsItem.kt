@@ -290,6 +290,7 @@ fun SettingsPresetEditItem(
     val description = value.ifEmpty { null }
 
     SettingsItemRow(
+        icon = null,
         title = title,
         description = description,
         enabled = enabled,
