@@ -149,11 +149,11 @@ open class MainActivity : HelperBaseComponentActivity() {
             }
 
             is MainAction.SelectGroup -> {
+                // A subscription selection is a hard stop boundary: cancel pending starts,
+                // proxy tests, and the VPN service before changing the selected group.
                 cancelPendingStartPreparation()
-                val state = mainViewModel.uiState.value
-                if (state.isRunning && state.selectedGroupId != action.groupId) {
-                    LauncherManager.stopService(this)
-                }
+                mainViewModel.cancelAllPing()
+                LauncherManager.stopService(this)
                 mainViewModel.onAction(action)
             }
             is MainAction.SelectServer -> setSelectServer(action.guid)
