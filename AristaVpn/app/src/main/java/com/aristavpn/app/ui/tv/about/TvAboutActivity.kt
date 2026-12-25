@@ -34,10 +34,10 @@ class TvAboutActivity : BaseComponentActivity() {
         }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 48.dp, vertical = 8.dp)) {
                 Text("AristaVpn", style = MaterialTheme.typography.headlineSmall)
-                Text(stringResource(R.string.about_description), modifier = Modifier.padding(top = 12.dp))
-                Text(stringResource(R.string.about_developer), modifier = Modifier.padding(top = 8.dp))
-                Text(stringResource(R.string.about_github), color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { viewModel.openGithubUrl(context) }.padding(top = 8.dp))
-                Text(stringResource(R.string.about_license), modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
+                Text("An Android VPN client for AristaPanel subscriptions, powered by Xray.", modifier = Modifier.padding(top = 12.dp))
+                Text("Developer: Arista Team", modifier = Modifier.padding(top = 8.dp))
+                Text("GitHub: https://github.com/aristateam/AristaVpn_Android", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { viewModel.openGithubUrl(context) }.padding(top = 8.dp))
+                Text("Open-source software licensed under GNU General Public License v3.0.", modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
                 Button(onClick = { viewModel.openTelegramChannelUrl(context) }) {
                     Text(stringResource(R.string.title_tg_channel))
                 }
