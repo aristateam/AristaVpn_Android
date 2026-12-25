@@ -116,7 +116,7 @@ fun MainBottomBar(
             .height(trackHeight)
             .shadow(3.dp, CircleShape)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(Color(0xFF1E3A8A))
             .clickable { onAction(MainAction.TestCurrentServer) }
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.CenterStart,
