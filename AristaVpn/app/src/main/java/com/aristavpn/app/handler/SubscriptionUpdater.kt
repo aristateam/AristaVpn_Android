@@ -17,6 +17,17 @@ import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.util.LogUtil
 import java.util.concurrent.TimeUnit
 
+internal fun shouldScheduleSubscriptionAutoUpdate(
+    subscriptionId: String,
+    selectedSubscriptionId: String,
+    autoUpdate: Boolean,
+    url: String,
+): Boolean =
+    selectedSubscriptionId.isNotBlank() &&
+        subscriptionId == selectedSubscriptionId &&
+        autoUpdate &&
+        url.isNotEmpty()
+
 object SubscriptionUpdater {
 
     // -------------------------------------------------------------------------
@@ -24,12 +35,9 @@ object SubscriptionUpdater {
     // -------------------------------------------------------------------------
 
     /**
-     * Sync all subscription tasks with current settings.
-     *
-     * Startup/boot callers should use the default mode so existing periodic work is kept.
-     * Use forceReschedule=true only when the next run time needs to be recalculated from
-     * the latest persisted subscription state (for example after a manual refresh).
-     * Call from: MainActivity.onCreate(), BootReceiver.onReceive().
+     * Reconcile periodic work against the currently selected subscription.
+     * Any previously scheduled work for a non-selected subscription is cancelled.
+     * Startup/boot callers keep the selected subscription's existing schedule.
      */
     fun sync(
         context: Context = AristaVpnApplication.application,
@@ -42,15 +50,13 @@ object SubscriptionUpdater {
                 ExistingPeriodicWorkPolicy.KEEP
             }
 
-        MmkvManager.decodeSubscriptions()
-            .filter { it.subscription.autoUpdate && it.subscription.url.isNotEmpty() }
-            .forEach { sub ->
-                scheduleOne(
-                    context = context,
-                    subId = sub.guid,
-                    existingWorkPolicy = existingWorkPolicy
-                )
-            }
+        MmkvManager.decodeSubscriptions().forEach { sub ->
+            scheduleOne(
+                context = context,
+                subId = sub.guid,
+                existingWorkPolicy = existingWorkPolicy
+            )
+        }
         LogUtil.i(
             AppConfig.TAG,
             "SubscriptionUpdater: sync complete forceReschedule=$forceReschedule"
@@ -102,14 +108,20 @@ object SubscriptionUpdater {
     ) {
         val subItem = MmkvManager.decodeSubscription(subId) ?: return
         val rw = RemoteWorkManager.getInstance(context)
-        if (!subItem.autoUpdate) {
+        val selectedSubscriptionId =
+            MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+        if (!shouldScheduleSubscriptionAutoUpdate(
+                subscriptionId = subId,
+                selectedSubscriptionId = selectedSubscriptionId,
+                autoUpdate = subItem.autoUpdate,
+                url = subItem.url
+            )
+        ) {
             cancelOne(context, subId)
-            LogUtil.d(AppConfig.TAG, "SubscriptionUpdater: cancelled task for ${subItem.remarks}")
-            return
-        }
-
-        if (subItem.url.isEmpty()) {
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: url isEmpty for ${subItem.remarks}, skip")
+            LogUtil.d(
+                AppConfig.TAG,
+                "SubscriptionUpdater: cancelled non-selected/disabled task for ${subItem.remarks}"
+            )
             return
         }
 
@@ -204,8 +216,11 @@ object SubscriptionUpdater {
      * is stopped before the new subscription is submitted; no VPN start/stop action is issued.
      */
     fun onSelectedSubscriptionChanged(context: Context = AristaVpnApplication.application, subId: String) {
-        // Do not schedule or rebind the experimental periodic cycle.
+        // Keep the legacy 15-minute experimental cycle disabled. Reconcile only the
+        // standard auto-update task for the newly selected subscription.
         disableSelectedCycle(context)
+        sync(context)
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: auto-update selection changed to $subId")
     }
 
     fun stopSelectedCycle(context: Context = AristaVpnApplication.application) {
@@ -289,11 +304,34 @@ object SubscriptionUpdater {
                 return Result.success()
             }
 
+            val selectedSubscriptionId =
+                MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+            val subscription = MmkvManager.decodeSubscription(subId)
+            if (!shouldScheduleSubscriptionAutoUpdate(
+                    subscriptionId = subId,
+                    selectedSubscriptionId = selectedSubscriptionId,
+                    autoUpdate = subscription?.autoUpdate == true,
+                    url = subscription?.url.orEmpty()
+                )
+            ) {
+                cancelOne(applicationContext, subId)
+                LogUtil.i(
+                    AppConfig.TAG,
+                    "SubscriptionUpdater: skipped stale/non-selected worker for $subId"
+                )
+                return Result.success()
+            }
+
             updateLastUpdatedAndReschedule(applicationContext, subId)
 
             MessageHelper.sendMsg2SubscriptionService(
                 applicationContext,
-                SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_START, true, listOf(subId))
+                SubscriptionUpdateMessage(
+                    AppConfig.MSG_SUB_UPDATE_START,
+                    true,
+                    listOf(subId),
+                    selectedOnly = true
+                )
             )
 
             return Result.success()
