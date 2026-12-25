@@ -87,8 +87,6 @@ private fun CompactSettingsSwitchItem(
 fun SubscriptionUpdateDialog(
     updateViewModel: SubscriptionUpdateViewModel = viewModel(),
     selectedGroupId: String,
-    isCycleRunning: Boolean,
-    onCycleToggle: () -> Unit,
     onLoadingStateChanged: ((Boolean) -> Unit)? = null,
     onUpdated: () -> Unit = {},
     onDismiss: () -> Unit
