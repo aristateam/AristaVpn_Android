@@ -46,7 +46,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aristavpn.app.R
-import com.aristavpn.app.ui.mobile.compose.colorFabActive
 import com.aristavpn.app.ui.mobile.compose.colorFabInactiveDark
 import com.aristavpn.app.ui.mobile.compose.colorFabInactiveLight
 import com.aristavpn.app.ui.mobile.main.MainAction
@@ -100,7 +99,7 @@ fun StartActionButton(
         },
         modifier = modifier.size(START_BUTTON_SIZE),
         shape = CircleShape,
-        containerColor = if (isTesting || isRunning) buttonColor else buttonColor,
+        containerColor = buttonColor,
         contentColor = Color.White,
     ) {
         Icon(
