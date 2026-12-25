@@ -36,10 +36,10 @@ class AboutActivity : BaseComponentActivity() {
         ) { innerPadding ->
             Column(Modifier.fillMaxSize().padding(innerPadding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                 Text("AristaVpn", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 24.dp))
-                Text(stringResource(R.string.about_description), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
-                Text(stringResource(R.string.about_developer), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
-                Text(stringResource(R.string.about_github), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { viewModel.openGithubUrl(context) }.padding(bottom = 8.dp))
-                Text(stringResource(R.string.about_license), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 16.dp))
+                Text("An Android VPN client for AristaPanel subscriptions, powered by Xray.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
+                Text("Developer: Arista Team", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+                Text("GitHub: https://github.com/aristateam/AristaVpn_Android", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { viewModel.openGithubUrl(context) }.padding(bottom = 8.dp))
+                Text("Open-source software licensed under GNU General Public License v3.0.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 16.dp))
                 SettingsMenuItem(
                     icon = painterResource(R.drawable.ic_telegram_24dp),
                     title = stringResource(R.string.title_tg_channel),
