@@ -46,6 +46,7 @@ class AristaVpnApplication : Application() {
         // Ensure critical preference defaults are present in MMKV early
         SettingsManager.initApp(this)
         SubscriptionUpdater.sync(this)
+        SubscriptionUpdater.disableSelectedCycle(this)
 
         // Initialize theme state from MMKV
         ThemeManager.refresh()
