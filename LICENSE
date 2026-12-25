@@ -1,3 +1,19 @@
+AristaVpn
+==========
+
+Project: AristaVpn
+Description: Android VPN client for AristaPanel subscriptions, powered by Xray.
+Project start date: 15 December 2026
+Repository: https://github.com/aristateam/AristaVpn_Android
+License: GNU General Public License v3.0 (GPL-3.0)
+
+This project is based in part on third-party open-source software.
+Copyright and license notices for upstream components and dependencies
+remain applicable to their respective portions of the project.
+
+The complete GNU GPL version 3 license text follows.
+
+--------------------------------------------------------------------------
                     GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
 
