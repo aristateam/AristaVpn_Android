@@ -11,8 +11,6 @@
 <p align="center">
   <a href="https://github.com/aristateam/AristaPanel">AristaPanel</a>
   ·
-  <a href="https://github.com/2dust/v2rayNG">V2rayNG</a>
-  ·
   <a href="https://t.me/aristapanel">Telegram</a>
 </p>
 
@@ -22,16 +20,15 @@
 
 AristaVpn is an Android VPN client developed for use with **[AristaPanel](https://github.com/aristateam/AristaPanel)**.
 
-The project is based on **[V2rayNG](https://github.com/2dust/v2rayNG)** and builds upon its open-source Android client foundation, with adaptations for the AristaPanel project.
+The project is based on **V2rayNG** and builds upon its open-source Android client foundation, with adaptations for the AristaPanel project.
 
 ## Upstream Project
 
-AristaVpn is built upon the work of the V2rayNG project and its contributors. The original project and applicable third-party notices remain acknowledged. Please refer to the source code and license files for the terms that apply to the respective components.
+AristaVpn is built upon the work of **V2rayNG** and its contributors. The original project and applicable third-party notices remain acknowledged. Please refer to the source code and license files for the terms that apply to the respective components.
 
 ## Links
 
 - **AristaPanel:** https://github.com/aristateam/AristaPanel
-- **V2rayNG:** https://github.com/2dust/v2rayNG
 - **Telegram:** https://t.me/aristapanel
 
 ## License
