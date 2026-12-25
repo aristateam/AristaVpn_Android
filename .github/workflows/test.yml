@@ -151,7 +151,20 @@ jobs:
         run: |
           set -euo pipefail
           APK_DIR="AristaVpn/app/build/outputs/apk/playstore/release"
-          VERSION="$(grep -oE 'getOrElse\("[^"]+"' AristaVpn/app/build.gradle.kts | head -1 | sed -E 's/.*getOrElse\("([^"]+)".*/\1/')"
+          shopt -s nullglob
+          arm64_apks=("$APK_DIR"/*_arm64-v8a.apk)
+          if [[ "${#arm64_apks[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one arm64-v8a APK to determine the built app version."
+            find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' -printf '%f\\n'
+            exit 1
+          fi
+          arm64_name="$(basename "${arm64_apks[0]}")"
+          if [[ "$arm64_name" =~ ^AristaVpn_(.+)_arm64-v8a\\.apk$ ]]; then
+            VERSION="${BASH_REMATCH[1]}"
+          else
+            echo "::error::Unexpected arm64 APK filename: $arm64_name"
+            exit 1
+          fi
           if [[ -z "$VERSION" ]]; then
             echo "::error::Could not determine app versionName."
             exit 1
