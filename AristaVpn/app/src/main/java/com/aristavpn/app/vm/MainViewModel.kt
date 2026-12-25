@@ -568,7 +568,9 @@ class MainViewModel(
                     )
                 }
                 val selectedGroup = resolveSelectedGroup(groups)
-                SubscriptionUpdater.onSelectedSubscriptionChanged(app, selectedGroup)
+                // The experimental 15-minute selected-subscription cycle is temporarily disabled.
+                // Clear any persisted schedule from older app versions without touching VPN state.
+                SubscriptionUpdater.disableSelectedCycle(app)
                 val validIds = groups.mapTo(HashSet()) { it.id }
                 groupUiFlows.keys.removeAll { it !in validIds }
                 groupServerFlows.keys.removeAll { it !in validIds }
