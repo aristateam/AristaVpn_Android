@@ -4,6 +4,9 @@ on:
   pull_request:
     branches:
       - main
+  push:
+    branches:
+      - test/pr-11-apk-build
   workflow_dispatch:
 
 permissions:
@@ -16,7 +19,7 @@ concurrency:
 
 jobs:
   test-and-release:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 8 || github.event.pull_request.number == 9
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 8 || github.event.pull_request.number == 9
     name: Test and publish signed PR APKs
     runs-on: ubuntu-latest
     env:
