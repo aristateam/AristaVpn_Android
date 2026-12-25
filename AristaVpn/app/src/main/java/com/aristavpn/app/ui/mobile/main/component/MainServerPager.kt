@@ -463,7 +463,7 @@ private fun ServerListItem(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFFB9DDFB).copy(alpha = 0.22f))
+                            .background(Color.White)
                             .padding(horizontal = 7.dp, vertical = 3.dp)
                     ) {
                         Text(
