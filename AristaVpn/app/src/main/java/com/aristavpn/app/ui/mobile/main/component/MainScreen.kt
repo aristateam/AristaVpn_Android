@@ -1,6 +1,5 @@
 package com.aristavpn.app.ui.mobile.main.component
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,9 +51,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aristavpn.app.R
 import com.aristavpn.app.dto.entities.ProfileItem
-import com.aristavpn.app.extension.toSpeedString
-import com.aristavpn.app.handler.NotificationManager
-import com.aristavpn.app.handler.TrafficSpeedSnapshot
 import com.aristavpn.app.ui.mobile.compose.LocalDarkTheme
 import com.aristavpn.app.ui.mobile.compose.QRCodeDialog
 import com.aristavpn.app.ui.mobile.compose.SubscriptionUpdateDialog
@@ -71,7 +67,6 @@ fun MainScreen(
     onNavigate: (MainDestination) -> Unit,
 ) {
     val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
-    val trafficStats by NotificationManager.trafficSpeed.collectAsStateWithLifecycle()
     val groups = uiState.groups
     val isLoading by mainViewModel.isLoading.collectAsStateWithLifecycle()
     val isRunning = uiState.isRunning
@@ -249,10 +244,6 @@ fun MainScreen(
                                         modifier = Modifier.weight(1f).fillMaxWidth()
                                     )
                                 }
-                                TrafficStatsCard(
-                                    stats = trafficStats,
-                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-                                )
                             }
                             Spacer(Modifier.weight(0.05f))
                             Box(
@@ -353,55 +344,3 @@ private fun AristaSectionHeader(
     }
 }
 
-
-@Composable
-private fun TrafficStatsCard(
-    stats: TrafficSpeedSnapshot,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(Color(0xFF1E3A8A))
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        TrafficSpeedRow(
-            label = "Proxy",
-            upload = stats.proxyUploadBytesPerSecond,
-            download = stats.proxyDownloadBytesPerSecond,
-        )
-        TrafficSpeedRow(
-            label = "Direct",
-            upload = stats.directUploadBytesPerSecond,
-            download = stats.directDownloadBytesPerSecond,
-        )
-    }
-}
-
-@Composable
-private fun TrafficSpeedRow(
-    label: String,
-    upload: Long,
-    download: Long,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = label,
-            color = Color.White,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
-        Text(
-            text = "${upload.toSpeedString()} ↑  ${download.toSpeedString()} ↓",
-            color = Color.White,
-            fontSize = 9.sp,
-            maxLines = 1,
-        )
-    }
-}
