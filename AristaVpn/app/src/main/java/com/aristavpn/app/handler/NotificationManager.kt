@@ -24,21 +24,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.min
 
-data class TrafficSpeedSnapshot(
-    val proxyUploadBytesPerSecond: Long = 0L,
-    val proxyDownloadBytesPerSecond: Long = 0L,
-    val directUploadBytesPerSecond: Long = 0L,
-    val directDownloadBytesPerSecond: Long = 0L,
-)
-
 object NotificationManager {
-    private val _trafficSpeed = MutableStateFlow(TrafficSpeedSnapshot())
-    val trafficSpeed: StateFlow<TrafficSpeedSnapshot> = _trafficSpeed.asStateFlow()
     private const val NOTIFICATION_ID = 1
     private const val NOTIFICATION_PENDING_INTENT_CONTENT = 0
     private const val NOTIFICATION_PENDING_INTENT_STOP_V2RAY = 1
@@ -146,7 +134,6 @@ object NotificationManager {
         service.stopForeground(Service.STOP_FOREGROUND_REMOVE)
 
         mBuilder = null
-        _trafficSpeed.value = TrafficSpeedSnapshot()
         speedNotificationJob?.cancel()
         speedNotificationJob = null
         mNotificationManager = null
@@ -156,7 +143,6 @@ object NotificationManager {
      * Stops the speed notification.
      */
     fun stopSpeedNotification() {
-        _trafficSpeed.value = TrafficSpeedSnapshot()
         speedNotificationJob?.let {
             it.cancel()
             speedNotificationJob = null
@@ -280,12 +266,6 @@ object NotificationManager {
         val proxyTotal = proxyUplink + proxyDownlink
         val directTotal = directUplink + directDownlink
         val zeroSpeed = proxyTotal + directTotal == 0L
-        _trafficSpeed.value = TrafficSpeedSnapshot(
-            proxyUploadBytesPerSecond = (proxyUplink / sinceLastQueryInSeconds).toLong(),
-            proxyDownloadBytesPerSecond = (proxyDownlink / sinceLastQueryInSeconds).toLong(),
-            directUploadBytesPerSecond = (directUplink / sinceLastQueryInSeconds).toLong(),
-            directDownloadBytesPerSecond = (directDownlink / sinceLastQueryInSeconds).toLong(),
-        )
         if (!zeroSpeed || !lastZeroSpeed) {
             val text = StringBuilder()
             appendSpeedString(
