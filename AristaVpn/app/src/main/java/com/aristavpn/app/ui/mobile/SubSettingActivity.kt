@@ -44,7 +44,6 @@ import com.aristavpn.app.AppConfig
 import com.aristavpn.app.R
 import com.aristavpn.app.extension.toTrafficString
 import com.aristavpn.app.handler.MmkvManager
-import com.aristavpn.app.handler.SubscriptionUpdater
 import com.aristavpn.app.ui.mobile.base.BaseComponentActivity
 import com.aristavpn.app.ui.mobile.compose.AppTopBar
 import com.aristavpn.app.ui.mobile.compose.DeleteConfirmDialog
@@ -357,25 +356,8 @@ fun SubSettingScreen(
 
     if (showUpdateDialog) {
         val selectedGroupId = MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID).orEmpty()
-        var isCycleRunning by remember(selectedGroupId) {
-            mutableStateOf(
-                SubscriptionUpdater.isSelectedCycleEnabled() &&
-                    SubscriptionUpdater.selectedCycleSubscriptionId() == selectedGroupId
-            )
-        }
         SubscriptionUpdateDialog(
             selectedGroupId = selectedGroupId,
-            isCycleRunning = isCycleRunning,
-            onCycleToggle = {
-                if (isCycleRunning) {
-                    SubscriptionUpdater.stopSelectedCycle()
-                    isCycleRunning = false
-                } else if (selectedGroupId.isNotBlank()) {
-                    SubscriptionUpdater.startSelectedCycle(subId = selectedGroupId)
-                    isCycleRunning = SubscriptionUpdater.isSelectedCycleEnabled() &&
-                        SubscriptionUpdater.selectedCycleSubscriptionId() == selectedGroupId
-                }
-            },
             onLoadingStateChanged = { loading -> viewModel.setLoading(loading) },
             onUpdated = { viewModel.reload() },
             onDismiss = { showUpdateDialog = false }
