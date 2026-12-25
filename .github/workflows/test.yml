@@ -159,7 +159,7 @@ jobs:
             exit 1
           fi
           arm64_name="$(basename "${arm64_apks[0]}")"
-          if [[ "$arm64_name" =~ ^AristaVpn_(.+)_arm64-v8a\\.apk$ ]]; then
+          if [[ "$arm64_name" =~ ^AristaVpn_(.+)_arm64-v8a\.apk$ ]]; then
             VERSION="${BASH_REMATCH[1]}"
           else
             echo "::error::Unexpected arm64 APK filename: $arm64_name"
