@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aristavpn.app.dto.GroupMapItem
@@ -53,12 +54,12 @@ internal fun SubscriptionAccordion(
                     .clip(RoundedCornerShape(13.dp))
                     .clickable { onSelect(group.id) },
                 shape = RoundedCornerShape(13.dp),
-                color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainerLow,
+                color = if (selected) Color(0xFF83D6B5).copy(alpha = 0.28f)
+                    else Color(0xFF1E3A8A),
                 border = BorderStroke(
                     if (selected) 1.5.dp else 0.7.dp,
-                    if (selected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                    if (selected) Color(0xFF83D6B5)
+                    else Color(0xFFF97910),
                 ),
                 shadowElevation = if (selected) 2.dp else 0.dp,
             ) {
@@ -72,8 +73,7 @@ internal fun SubscriptionAccordion(
                         text = group.remarks.ifBlank { "Subscription" },
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSurface,
+                        color = Color(0xFFFFFFFF),
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -81,7 +81,7 @@ internal fun SubscriptionAccordion(
                         Text(
                             text = "${servers.size} proxies",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                            color = Color(0xFFFFFFFF).copy(alpha = 0.82f),
                             maxLines = 1,
                         )
                     }
