@@ -229,6 +229,18 @@ object SubscriptionUpdater {
         LogUtil.i(AppConfig.TAG, "Selected subscription cycle switched to $subId")
     }
 
+    /**
+     * Temporarily disables the experimental selected-subscription cycle.
+     * Cancels persisted periodic work without stopping unrelated subscription updates
+     * or changing the VPN service lifecycle.
+     */
+    fun disableSelectedCycle(context: Context = AristaVpnApplication.application) {
+        RemoteWorkManager.getInstance(context).cancelUniqueWork(SELECTED_CYCLE_WORK_NAME)
+        MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_ENABLED, false)
+        MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_SUB_ID, "")
+        LogUtil.i(AppConfig.TAG, "Selected subscription cycle disabled")
+    }
+
     fun stopSelectedCycle(context: Context = AristaVpnApplication.application) {
         MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_ENABLED, false)
         MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_SUB_ID, "")
