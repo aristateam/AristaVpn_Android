@@ -30,8 +30,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aristavpn.app.R
 import com.aristavpn.app.dto.GroupMapItem
 import com.aristavpn.app.vm.MainViewModel
 
@@ -83,7 +85,7 @@ internal fun SubscriptionAccordion(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = group.remarks.ifBlank { "Subscription" },
+                            text = group.remarks.ifBlank { stringResource(R.string.section_subscriptions) },
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = Color.White,
