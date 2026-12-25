@@ -568,6 +568,7 @@ class MainViewModel(
                     )
                 }
                 val selectedGroup = resolveSelectedGroup(groups)
+                setSelectedSubscriptionId(selectedGroup)
                 SubscriptionUpdater.onSelectedSubscriptionChanged(app, selectedGroup)
                 val validIds = groups.mapTo(HashSet()) { it.id }
                 groupUiFlows.keys.removeAll { it !in validIds }
@@ -824,8 +825,8 @@ class MainViewModel(
         if (_uiState.value.groups.none { it.id == id }) return
         mutableServerGroupState(id)
         if (uiState.value.selectedGroupId != id) {
-            SubscriptionUpdater.onSelectedSubscriptionChanged(app, id)
             setSelectedSubscriptionId(id)
+            SubscriptionUpdater.onSelectedSubscriptionChanged(app, id)
             _uiState.update {
                 it.copy(
                     selectedGroupId = id,
