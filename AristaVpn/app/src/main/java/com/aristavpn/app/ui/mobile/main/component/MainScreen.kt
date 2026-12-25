@@ -276,9 +276,10 @@ fun MainScreen(
                         StartActionButton(
                             isRunning = isRunning,
                             isTesting = isTesting,
+                            isConnected = displayText.startsWith("Connected", ignoreCase = true),
                             isDarkTheme = isDarkTheme,
                             onAction = onAction,
-                            modifier = Modifier.align(Alignment.Center)
+                            modifier = Modifier.align(Alignment.Center).offset(y = (-16).dp)
                         )
                         MainBottomBar(
                             displayText = displayText,
