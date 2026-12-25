@@ -1,26 +1,23 @@
 name: Test
 
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - '.github/workflows/**'
   pull_request:
     branches:
       - main
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Run Unit Tests & Build Check
+  test-and-release:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 8
+    name: Test and publish signed PR APKs
     runs-on: ubuntu-latest
     env:
       NDK_VERSION: '30.0.16248370'
@@ -31,7 +28,22 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          persist-credentials: false
+
+      - name: Validate release signing secrets
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.APP_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.APP_KEYSTORE_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.APP_KEYSTORE_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.APP_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEYSTORE_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Required signing secret $name is not configured."
+              exit 1
+            fi
+          done
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -94,9 +106,106 @@ jobs:
         working-directory: AristaVpn
         run: ./gradlew test --stacktrace
 
-      - name: Build debug APKs
+      - name: Build Play Store release APKs
         working-directory: AristaVpn
-        run: ./gradlew assemblePlaystoreDebug assembleFdroidDebug --stacktrace
+        run: ./gradlew assemblePlaystoreRelease --stacktrace
+
+      - name: Sign APKs with repository release keystore
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.APP_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.APP_KEYSTORE_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.APP_KEYSTORE_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.APP_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYSTORE="$RUNNER_TEMP/arista-release-keystore"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/37.0.0"
+          APK_DIR="AristaVpn/app/build/outputs/apk/playstore/release"
+          shopt -s nullglob
+          apks=("$APK_DIR"/*.apk)
+          if [[ "${#apks[@]}" -ne 5 ]]; then
+            echo "::error::Expected exactly 5 ABI APKs, found ${#apks[@]}."
+            printf '%s\n' "${apks[@]}"
+            exit 1
+          fi
+          for apk in "${apks[@]}"; do
+            aligned="${apk%.apk}-aligned.apk"
+            "$BUILD_TOOLS/zipalign" -f -p 4 "$apk" "$aligned"
+            mv "$aligned" "$apk"
+            "$BUILD_TOOLS/apksigner" sign \
+              --ks "$KEYSTORE" \
+              --ks-key-alias "$KEYSTORE_ALIAS" \
+              --ks-pass env:KEYSTORE_PASSWORD \
+              --key-pass env:KEY_PASSWORD \
+              "$apk"
+            "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$apk"
+          done
+          rm -f "$KEYSTORE"
+
+      - name: Verify expected APK filenames
+        id: apk_names
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_DIR="AristaVpn/app/build/outputs/apk/playstore/release"
+          shopt -s nullglob
+          arm64_apks=("$APK_DIR"/*_arm64-v8a.apk)
+          if [[ "${#arm64_apks[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one arm64-v8a APK to determine the built app version."
+            find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' -printf '%f\\n'
+            exit 1
+          fi
+          arm64_name="$(basename "${arm64_apks[0]}")"
+          if [[ "$arm64_name" =~ ^AristaVpn_(.+)_arm64-v8a\.apk$ ]]; then
+            VERSION="${BASH_REMATCH[1]}"
+          else
+            echo "::error::Unexpected arm64 APK filename: $arm64_name"
+            exit 1
+          fi
+          if [[ -z "$VERSION" ]]; then
+            echo "::error::Could not determine app versionName."
+            exit 1
+          fi
+          expected=(
+            "AristaVpn_${VERSION}_arm64-v8a.apk"
+            "AristaVpn_${VERSION}_armeabi-v7a.apk"
+            "AristaVpn_${VERSION}_x86_64.apk"
+            "AristaVpn_${VERSION}_x86.apk"
+            "AristaVpn_${VERSION}_universal.apk"
+          )
+          for file in "${expected[@]}"; do
+            if [[ ! -s "$APK_DIR/$file" ]]; then
+              echo "::error::Missing expected APK: $file"
+              find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' -printf '%f\n'
+              exit 1
+            fi
+          done
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Publish five APKs as a GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.apk_names.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_DIR="AristaVpn/app/build/outputs/apk/playstore/release"
+          SHORT_SHA="${GITHUB_SHA:0:8}"
+          TAG="pr-8-v${VERSION}-${SHORT_SHA}-run-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" \
+            "$APK_DIR/AristaVpn_${VERSION}_arm64-v8a.apk" \
+            "$APK_DIR/AristaVpn_${VERSION}_armeabi-v7a.apk" \
+            "$APK_DIR/AristaVpn_${VERSION}_x86_64.apk" \
+            "$APK_DIR/AristaVpn_${VERSION}_x86.apk" \
+            "$APK_DIR/AristaVpn_${VERSION}_universal.apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "AristaVpn ${VERSION} - PR #8 test build" \
+            --notes "Signed with the repository release keystore. Built from PR #8 for testing; this is a pre-release, not a production release." \
+            --prerelease
 
       - name: Upload test results
         if: always()

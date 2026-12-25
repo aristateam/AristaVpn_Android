@@ -1,11 +1,16 @@
 package com.aristavpn.app.ui.mobile.main.component
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -79,34 +84,7 @@ fun MainScreen(
         }
     }
 
-    val pagerState = rememberPagerState(
-        initialPage = 0,
-        pageCount = { groups.size.coerceAtLeast(1) }
-    )
-
-    LaunchedEffect(groups, uiState.selectedGroupId) {
-        if (groups.isEmpty()) return@LaunchedEffect
-        val selectedIndex = groups.indexOfFirst { it.id == uiState.selectedGroupId }
-            .takeIf { it >= 0 } ?: 0
-        if (!pagerState.isScrollInProgress && pagerState.settledPage != selectedIndex) {
-            pagerState.scrollToPage(selectedIndex)
-        }
-    }
-
-    val latestGroups by rememberUpdatedState(groups)
-    // Height of the floating connection bar, so the server lists can scroll clear of it.
-    var bottomBarHeightPx by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }
-            .distinctUntilChanged()
-            .collect { page ->
-                val currentGroups = latestGroups
-                if (page in currentGroups.indices) {
-                    onAction(MainAction.SelectGroup(currentGroups[page].id))
-                }
-            }
-    }
+    // Subscription selection is controlled by the vertical accordion.
 
     MainDialogs(
         showDelAllConfirm = showDelAllConfirm,
@@ -198,80 +176,89 @@ fun MainScreen(
             floatingActionButton = {},
         ) { innerPadding ->
             val layoutDirection = LocalLayoutDirection.current
-            val bottomBarHeight = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
-
-            Box(Modifier.fillMaxSize()) {
-                if (groups.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            // No bottom padding: the lists run behind the floating connection bar.
-                            .padding(
-                                start = innerPadding.calculateStartPadding(layoutDirection),
-                                top = innerPadding.calculateTopPadding(),
-                                end = innerPadding.calculateEndPadding(layoutDirection)
-                            )
+            val appLayoutDirection = layoutDirection
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = innerPadding.calculateStartPadding(layoutDirection),
+                        top = innerPadding.calculateTopPadding(),
+                        end = innerPadding.calculateEndPadding(layoutDirection)
+                    )
+            ) {
+                val upperPanelHeight = maxHeight * 0.5f
+                Column(Modifier.fillMaxSize()) {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
                     ) {
-                        if (groups.size > 1) {
-                            GroupTabBar(
-                                groups = groups,
-                                selectedTabIndex = pagerState.currentPage.coerceIn(0, groups.lastIndex),
-                                mainViewModel = mainViewModel,
-                                onTabClick = { targetIndex ->
-                                    scope.launch {
-                                        pagerState.navigateToPageOptimized(
-                                            targetPage = targetIndex,
-                                            animateAdjacentPage = true
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(upperPanelHeight)
+                        ) {
+                            androidx.compose.runtime.CompositionLocalProvider(
+                                LocalLayoutDirection provides appLayoutDirection
+                            ) {
+                                SubscriptionAccordion(
+                                    groups = groups,
+                                    selectedGroupId = uiState.selectedGroupId,
+                                    mainViewModel = mainViewModel,
+                                    onSelect = { onAction(MainAction.SelectGroup(it)) },
+                                    modifier = Modifier.weight(0.35f)
+                                )
+                            }
+                            Spacer(Modifier.weight(0.05f))
+                            Box(Modifier.weight(0.60f)) {
+                                androidx.compose.runtime.CompositionLocalProvider(
+                                    LocalLayoutDirection provides appLayoutDirection
+                                ) {
+                                    val selectedGroup = groups.firstOrNull { it.id == uiState.selectedGroupId }
+                                        ?: groups.firstOrNull()
+                                    if (selectedGroup != null) {
+                                        GroupPagerPage(
+                                            groupId = selectedGroup.id,
+                                            mainViewModel = mainViewModel,
+                                            selectedGuid = selectedGuid,
+                                            locateTarget = uiState.locateTarget,
+                                            doubleColumnDisplay = false,
+                                            searchQuery = searchQuery,
+                                            onSelectServer = { guid -> onAction(MainAction.SelectServer(guid)) },
+                                            onEditServer = { guid, profile -> onAction(MainAction.EditServer(guid, profile)) },
+                                            onShareServer = { guid, profile ->
+                                                shareTarget = Triple(guid, profile, false)
+                                            },
+                                            onMoreServer = { guid, profile ->
+                                                shareTarget = Triple(guid, profile, true)
+                                            },
+                                            onRemoveServer = removeServer,
+                                            contentPadding = PaddingValues(
+                                                start = 0.dp,
+                                                top = 0.dp,
+                                                end = 0.dp,
+                                                bottom = 8.dp
+                                            )
                                         )
                                     }
                                 }
-                            )
-                        }
-
-                        HorizontalPager(
-                            state = pagerState,
-                            modifier = Modifier.fillMaxSize(),
-                            userScrollEnabled = true,
-                            beyondViewportPageCount = 1,
-                            key = { page -> groups.getOrNull(page)?.id ?: "group-page-$page" }
-                        ) { page ->
-                            val group = groups.getOrNull(page) ?: return@HorizontalPager
-
-                            GroupPagerPage(
-                                groupId = group.id,
-                                mainViewModel = mainViewModel,
-                                selectedGuid = selectedGuid,
-                                locateTarget = uiState.locateTarget,
-                                doubleColumnDisplay = doubleColumnDisplay,
-                                searchQuery = searchQuery,
-                                onSelectServer = { guid -> onAction(MainAction.SelectServer(guid)) },
-                                onEditServer = { guid, profile -> onAction(MainAction.EditServer(guid, profile)) },
-                                onShareServer = { guid, profile ->
-                                    shareTarget = Triple(guid, profile, false)
-                                },
-                                onMoreServer = { guid, profile ->
-                                    shareTarget = Triple(guid, profile, true)
-                                },
-                                onRemoveServer = removeServer,
-                                contentPadding = PaddingValues(
-                                    start = 0.dp,
-                                    top = 0.dp,
-                                    end = 0.dp,
-                                    bottom = bottomBarHeight + 8.dp
-                                )
-                            )
+                            }
                         }
                     }
+                    Box(Modifier.fillMaxSize()) {
+                        StartActionButton(
+                            isRunning = isRunning,
+                            isDarkTheme = isDarkTheme,
+                            onAction = onAction,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                        MainBottomBar(
+                            displayText = displayText,
+                            isRunning = isRunning,
+                            isDarkTheme = isDarkTheme,
+                            onAction = onAction,
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+                    }
                 }
-                MainBottomBar(
-                    displayText = displayText,
-                    isRunning = isRunning,
-                    isDarkTheme = isDarkTheme,
-                    onAction = onAction,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .onSizeChanged { bottomBarHeightPx = it.height }
-                )
             }
         }
     }
