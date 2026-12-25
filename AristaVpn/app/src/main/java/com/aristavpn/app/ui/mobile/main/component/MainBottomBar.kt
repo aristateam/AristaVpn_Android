@@ -2,7 +2,6 @@ package com.aristavpn.app.ui.mobile.main.component
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateColor
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -34,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -72,15 +72,20 @@ fun StartActionButton(
     }
 
     val pulseTransition = rememberInfiniteTransition(label = "startButtonPulse")
-    val pulseColor by pulseTransition.animateColor(
-        initialValue = if (isTesting) Color(0xFFF97910) else Color(0xFF16A34A),
-        targetValue = if (isTesting) Color(0xFFFFB347) else Color(0xFF86EFAC),
+    val pulseFraction by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 650),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "startButtonPulseColor"
+        label = "startButtonPulseFraction"
     )
+    val pulseColor = if (isTesting) {
+        lerp(Color(0xFFF97910), Color(0xFFFFB347), pulseFraction)
+    } else {
+        lerp(Color(0xFF16A34A), Color(0xFF86EFAC), pulseFraction)
+    }
     val buttonColor = when {
         isTesting -> pulseColor
         isRunning -> pulseColor
