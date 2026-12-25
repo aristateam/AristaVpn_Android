@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="section_configs">Configurações</string>
+    <string name="section_subscriptions">Subscrições</string>
     <string name="app_name" translatable="false">AristaVpn</string>
     <string name="app_widget_name">Alternar</string>
     <string name="app_tile_name">Alternar</string>
