@@ -47,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aristavpn.app.R
 import com.aristavpn.app.dto.entities.ProfileItem
 import com.aristavpn.app.ui.mobile.compose.LocalDarkTheme
 import com.aristavpn.app.ui.mobile.compose.QRCodeDialog
