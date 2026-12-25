@@ -1,6 +1,7 @@
 package com.aristavpn.app.ui.mobile
 
 import androidx.activity.viewModels
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,7 +38,7 @@ class AboutActivity : BaseComponentActivity() {
                 Text("AristaVpn", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 24.dp))
                 Text(stringResource(R.string.about_description), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
                 Text(stringResource(R.string.about_developer), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
-                Text(stringResource(R.string.about_github), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+                Text(stringResource(R.string.about_github), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { viewModel.openGithubUrl(context) }.padding(bottom = 8.dp))
                 Text(stringResource(R.string.about_license), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 16.dp))
                 SettingsMenuItem(
                     icon = painterResource(R.drawable.ic_telegram_24dp),
