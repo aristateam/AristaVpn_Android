@@ -3,6 +3,7 @@
     <string name="app_name" translatable="false">AristaVpn</string>
     <string name="section_configs">Configs</string>
     <string name="section_subscriptions">Subscriptions</string>
+    <string name="title_preset_options">Choose from presets</string>
     <string name="app_widget_name">Switch</string>
     <string name="app_tile_name">Switch</string>
     <string name="app_tile_first_use">Add a profile in the app before using this feature.</string>
