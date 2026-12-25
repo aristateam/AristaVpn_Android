@@ -7,12 +7,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import com.aristavpn.app.R
 import com.aristavpn.app.ui.mobile.base.BaseComponentActivity
 import com.aristavpn.app.ui.mobile.compose.AppTopBar
@@ -30,7 +33,12 @@ class AboutActivity : BaseComponentActivity() {
             contentWindowInsets = WindowInsets(0),
             topBar = { AppTopBar(title = stringResource(R.string.title_about), onBackClick = { finish() }) }
         ) { innerPadding ->
-            Column(Modifier.fillMaxSize().padding(innerPadding).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxSize().padding(innerPadding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                Text("AristaVpn", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 24.dp))
+                Text(stringResource(R.string.about_description), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
+                Text(stringResource(R.string.about_developer), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+                Text(stringResource(R.string.about_github), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+                Text(stringResource(R.string.about_license), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 16.dp))
                 SettingsMenuItem(
                     icon = painterResource(R.drawable.ic_telegram_24dp),
                     title = stringResource(R.string.title_tg_channel),
