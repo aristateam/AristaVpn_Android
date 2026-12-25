@@ -10,13 +10,11 @@
 
 <p align="center">
   <a href="https://github.com/aristateam/AristaVpn_Android">
-    <img src="https://cdn.simpleicons.org/github/181717" width="18" height="18" alt="GitHub" />
-    <strong> GitHub</strong>
+    <img src="https://img.shields.io/badge/GitHub-Source%20Code-24292f?style=for-the-badge&logo=github&logoColor=white" alt="GitHub — Source Code" />
   </a>
-  &nbsp;&nbsp;·&nbsp;&nbsp;
+  &nbsp;
   <a href="https://t.me/aristapanel">
-    <img src="https://cdn.simpleicons.org/telegram/26A5E4" width="18" height="18" alt="Telegram" />
-    <strong> Telegram</strong>
+    <img src="https://img.shields.io/badge/Telegram-Official%20Channel-229ED9?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram — Official Channel" />
   </a>
 </p>
 
