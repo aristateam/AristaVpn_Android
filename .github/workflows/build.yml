@@ -166,7 +166,7 @@ jobs:
             cp "$apk" release-files/
             gpg --batch --yes --local-user "$KEY" --detach-sign --output "release-files/$(basename "$apk").sig" "$apk"
           done
-          gpg --armor --export "$KEY" > release-files/v2rayN-public-key.asc
+          gpg --armor --export "$KEY" > release-files/AristaVpn-public-key.asc
 
       - name: Upload APKs, signatures and public key to release
         uses: svenstaro/upload-release-action@v2
@@ -174,4 +174,9 @@ jobs:
           file: release-files/*
           tag: ${{ inputs.release_tag }}
           file_glob: true
-          prerelease: true
+          release_name: AristaVpn 1.0.0 — First Official Release
+          body: |
+            First official release of AristaVpn.
+
+            Android VPN client for AristaPanel subscriptions, powered by Xray.
+          prerelease: false
