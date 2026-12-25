@@ -1,7 +1,9 @@
 package com.aristavpn.app.ui.mobile.main.component
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,9 +52,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aristavpn.app.R
 import com.aristavpn.app.dto.entities.ProfileItem
+import com.aristavpn.app.extension.toSpeedString
+import com.aristavpn.app.handler.NotificationManager
+import com.aristavpn.app.handler.TrafficSpeedSnapshot
 import com.aristavpn.app.ui.mobile.compose.LocalDarkTheme
 import com.aristavpn.app.ui.mobile.compose.QRCodeDialog
 import com.aristavpn.app.ui.mobile.compose.SubscriptionUpdateDialog
+import com.aristavpn.app.ui.mobile.compose.colorConfigType
 import com.aristavpn.app.ui.mobile.main.MainAction
 import com.aristavpn.app.vm.MainViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -65,6 +71,7 @@ fun MainScreen(
     onNavigate: (MainDestination) -> Unit,
 ) {
     val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
+    val trafficStats by NotificationManager.trafficSpeed.collectAsStateWithLifecycle()
     val groups = uiState.groups
     val isLoading by mainViewModel.isLoading.collectAsStateWithLifecycle()
     val isRunning = uiState.isRunning
@@ -223,19 +230,39 @@ fun MainScreen(
                                     .fillMaxWidth()
                                     .weight(1f)
                             ) {
-                            androidx.compose.runtime.CompositionLocalProvider(
-                                LocalLayoutDirection provides appLayoutDirection
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.35f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, colorConfigType, RoundedCornerShape(10.dp))
+                                    .padding(5.dp)
                             ) {
-                                SubscriptionAccordion(
-                                    groups = groups,
-                                    selectedGroupId = uiState.selectedGroupId,
-                                    mainViewModel = mainViewModel,
-                                    onSelect = { onAction(MainAction.SelectGroup(it)) },
-                                    modifier = Modifier.weight(0.35f)
+                                androidx.compose.runtime.CompositionLocalProvider(
+                                    LocalLayoutDirection provides appLayoutDirection
+                                ) {
+                                    SubscriptionAccordion(
+                                        groups = groups,
+                                        selectedGroupId = uiState.selectedGroupId,
+                                        mainViewModel = mainViewModel,
+                                        onSelect = { onAction(MainAction.SelectGroup(it)) },
+                                        modifier = Modifier.weight(1f).fillMaxWidth()
+                                    )
+                                }
+                                TrafficStatsCard(
+                                    stats = trafficStats,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
                                 )
                             }
                             Spacer(Modifier.weight(0.05f))
-                            Box(Modifier.weight(0.60f)) {
+                            Box(
+                                Modifier
+                                    .weight(0.60f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, colorConfigType, RoundedCornerShape(10.dp))
+                                    .padding(4.dp)
+                            ) {
                                 androidx.compose.runtime.CompositionLocalProvider(
                                     LocalLayoutDirection provides appLayoutDirection
                                 ) {
@@ -321,6 +348,59 @@ private fun AristaSectionHeader(
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.7.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+
+@Composable
+private fun TrafficStatsCard(
+    stats: TrafficSpeedSnapshot,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(Color(0xFF1E3A8A))
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        TrafficSpeedRow(
+            label = "Proxy",
+            upload = stats.proxyUploadBytesPerSecond,
+            download = stats.proxyDownloadBytesPerSecond,
+        )
+        TrafficSpeedRow(
+            label = "Direct",
+            upload = stats.directUploadBytesPerSecond,
+            download = stats.directDownloadBytesPerSecond,
+        )
+    }
+}
+
+@Composable
+private fun TrafficSpeedRow(
+    label: String,
+    upload: Long,
+    download: Long,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+        Text(
+            text = "${upload.toSpeedString()} ↑  ${download.toSpeedString()} ↓",
+            color = Color.White,
+            fontSize = 9.sp,
             maxLines = 1,
         )
     }
