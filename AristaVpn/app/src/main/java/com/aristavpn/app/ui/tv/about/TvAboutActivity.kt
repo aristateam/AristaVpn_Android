@@ -2,6 +2,7 @@ package com.aristavpn.app.ui.tv.about
 
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,7 +36,7 @@ class TvAboutActivity : BaseComponentActivity() {
                 Text("AristaVpn", style = MaterialTheme.typography.headlineSmall)
                 Text(stringResource(R.string.about_description), modifier = Modifier.padding(top = 12.dp))
                 Text(stringResource(R.string.about_developer), modifier = Modifier.padding(top = 8.dp))
-                Text(stringResource(R.string.about_github), modifier = Modifier.padding(top = 8.dp))
+                Text(stringResource(R.string.about_github), color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { viewModel.openGithubUrl(context) }.padding(top = 8.dp))
                 Text(stringResource(R.string.about_license), modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
                 Button(onClick = { viewModel.openTelegramChannelUrl(context) }) {
                     Text(stringResource(R.string.title_tg_channel))
