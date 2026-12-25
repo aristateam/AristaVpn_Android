@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   test-and-release:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 8 || github.event.pull_request.number == 9
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     name: Test and publish signed PR APKs
     runs-on: ubuntu-latest
     env:
