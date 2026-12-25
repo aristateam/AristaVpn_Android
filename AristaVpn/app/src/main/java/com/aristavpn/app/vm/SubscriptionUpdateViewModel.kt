@@ -84,6 +84,7 @@ class SubscriptionUpdateViewModel(application: Application) : BaseViewModel(appl
 
     fun updateSubscriptionsMore(
         subIds: List<String>? = null,
+        selectedOnly: Boolean = false,
         onUpdated: (() -> Unit)? = null
     ) {
         if (subIds.isNullOrEmpty()) {
@@ -94,7 +95,12 @@ class SubscriptionUpdateViewModel(application: Application) : BaseViewModel(appl
         SettingsChangeManager.makeSetupGroupTab()
         MessageHelper.sendMsg2SubscriptionService(
             app,
-            SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_START, false, subIds)
+            SubscriptionUpdateMessage(
+                AppConfig.MSG_SUB_UPDATE_START,
+                false,
+                subIds,
+                selectedOnly = selectedOnly
+            )
         )
 
         toast(R.string.subscription_updater_job_tips)
