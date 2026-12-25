@@ -126,17 +126,26 @@ class CoreTestService : Service() {
     private fun handleMeasureStart(message: TestServiceMessage, startId: Int, requestId: String) {
         LogUtil.i(AppConfig.TAG, "CoreTestService starting worker   subscription ${message.subscriptionId}")
 
-        val subscriptionGuids = message.subscriptionId
-            .takeIf { it.isNotBlank() }
-            ?.let(MmkvManager::decodeServerList)
-            .orEmpty()
-        val guidsList = resolveRealPingTestGuids(
-            subscriptionId = message.subscriptionId,
-            requestedGuids = message.serverGuids,
-            subscriptionGuids = subscriptionGuids
-        )
-        if (message.subscriptionId.isBlank()) {
-            LogUtil.w(AppConfig.TAG, "Rejecting unscoped real-delay test request")
+        val guidsList = if (message.onlyTcp) {
+            when {
+                message.serverGuids.isNotEmpty() -> message.serverGuids
+                message.subscriptionId.isNotEmpty() -> MmkvManager.decodeServerList(message.subscriptionId)
+                else -> MmkvManager.decodeAllServerList()
+            }
+        } else {
+            val subscriptionGuids = message.subscriptionId
+                .takeIf { it.isNotBlank() }
+                ?.let { MmkvManager.decodeServerList(it) }
+                .orEmpty()
+            resolveRealPingTestGuids(
+                subscriptionId = message.subscriptionId,
+                requestedGuids = message.serverGuids,
+                subscriptionGuids = subscriptionGuids
+            ).also {
+                if (message.subscriptionId.isBlank()) {
+                    LogUtil.w(AppConfig.TAG, "Rejecting unscoped real-delay test request")
+                }
+            }
         }
 
         if (guidsList.isNotEmpty()) {
