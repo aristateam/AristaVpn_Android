@@ -185,7 +185,10 @@ object SubscriptionUpdater {
      * This work is independent from the VPN service lifecycle.
      */
     fun startSelectedCycle(context: Context = AristaVpnApplication.application, subId: String) {
-        if (subId.isBlank() || MmkvManager.decodeSubscription(subId)?.let { !it.enabled || it.url.isBlank() } != false) {
+        val currentlySelectedId = MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+        if (subId.isBlank() || currentlySelectedId != subId ||
+            MmkvManager.decodeSubscription(subId)?.let { !it.enabled || it.url.isBlank() } != false
+        ) {
             LogUtil.w(AppConfig.TAG, "Selected subscription cycle cannot start for invalid subscription: $subId")
             return
         }
@@ -210,7 +213,10 @@ object SubscriptionUpdater {
      */
     fun onSelectedSubscriptionChanged(context: Context = AristaVpnApplication.application, subId: String) {
         if (!isSelectedCycleEnabled()) return
-        if (subId.isBlank() || MmkvManager.decodeSubscription(subId)?.let { !it.enabled || it.url.isBlank() } != false) {
+        val currentlySelectedId = MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+        if (subId != currentlySelectedId || subId.isBlank() ||
+            MmkvManager.decodeSubscription(subId)?.let { !it.enabled || it.url.isBlank() } != false
+        ) {
             stopSelectedCycle(context)
             return
         }
@@ -227,18 +233,6 @@ object SubscriptionUpdater {
             SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_START, false, listOf(subId))
         )
         LogUtil.i(AppConfig.TAG, "Selected subscription cycle switched to $subId")
-    }
-
-    /**
-     * Temporarily disables the experimental selected-subscription cycle.
-     * Cancels persisted periodic work without stopping unrelated subscription updates
-     * or changing the VPN service lifecycle.
-     */
-    fun disableSelectedCycle(context: Context = AristaVpnApplication.application) {
-        RemoteWorkManager.getInstance(context).cancelUniqueWork(SELECTED_CYCLE_WORK_NAME)
-        MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_ENABLED, false)
-        MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_SUB_ID, "")
-        LogUtil.i(AppConfig.TAG, "Selected subscription cycle disabled")
     }
 
     fun stopSelectedCycle(context: Context = AristaVpnApplication.application) {
@@ -279,8 +273,11 @@ object SubscriptionUpdater {
         override suspend fun doWork(): Result {
             val requestedSubId = inputData.getString(KEY_SELECTED_CYCLE_INPUT_SUB_ID)
                 ?: return Result.success()
+            val currentlySelectedId =
+                MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
             if (!MmkvManager.decodeSettingsBool(KEY_SELECTED_CYCLE_ENABLED, false) ||
-                MmkvManager.decodeSettingsString(KEY_SELECTED_CYCLE_SUB_ID, "") != requestedSubId
+                MmkvManager.decodeSettingsString(KEY_SELECTED_CYCLE_SUB_ID, "") != requestedSubId ||
+                currentlySelectedId != requestedSubId
             ) {
                 return Result.success()
             }

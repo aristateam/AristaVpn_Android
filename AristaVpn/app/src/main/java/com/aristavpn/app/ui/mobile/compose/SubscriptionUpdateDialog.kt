@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -22,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.stringResource
@@ -87,6 +89,8 @@ private fun CompactSettingsSwitchItem(
 fun SubscriptionUpdateDialog(
     updateViewModel: SubscriptionUpdateViewModel = viewModel(),
     selectedGroupId: String,
+    isCycleRunning: Boolean,
+    onCycleToggle: () -> Unit,
     onLoadingStateChanged: ((Boolean) -> Unit)? = null,
     onUpdated: () -> Unit = {},
     onDismiss: () -> Unit
@@ -127,14 +131,14 @@ fun SubscriptionUpdateDialog(
                                     text = subCache.subscription.remarks.ifEmpty { subCache.subscription.url },
                                     modifier = Modifier.weight(1f),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary
+                                    color = if (isSelected) MaterialTheme.colorScheme.secondary
                                     else MaterialTheme.colorScheme.onSurface
                                 )
                                 if (isSelected) {
                                     Text(
                                         text = stringResource(R.string.subscription_cycle_selected),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.secondary
                                     )
                                 }
                             }
@@ -168,29 +172,55 @@ fun SubscriptionUpdateDialog(
                     onCheckedChange = { autoSortAfterTest = it }
                 )
 
+                Text(
+                    text = stringResource(R.string.subscription_cycle_interval),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                )
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = {
-                    MmkvManager.encodeSettings(AppConfig.PREF_UPDATE_SUBSCRIPTION, updateSubscription)
-                    MmkvManager.encodeSettings(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, autoTestAfterUpdateSubscription)
-                    MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
-                    MmkvManager.encodeSettings(AppConfig.PREF_AUTO_SORT_AFTER_TEST, autoSortAfterTest)
-                    if (selectedSubscription != null) {
-                        updateViewModel.updateSubscriptionsMore(
-                            subIds = listOf(selectedGroupId),
-                            onUpdated = onUpdated
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                    onClick = {
+                        MmkvManager.encodeSettings(AppConfig.PREF_UPDATE_SUBSCRIPTION, updateSubscription)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, autoTestAfterUpdateSubscription)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_SORT_AFTER_TEST, autoSortAfterTest)
+                        if (selectedSubscription != null) {
+                            updateViewModel.updateSubscriptionsMore(
+                                subIds = listOf(selectedGroupId),
+                                onUpdated = onUpdated
+                            )
+                        }
+                    },
+                    enabled = selectedSubscription != null
+                ) {
+                    Text(text = stringResource(R.string.subscription_cycle_update_now))
+                }
+                TextButton(
+                    onClick = {
+                        MmkvManager.encodeSettings(AppConfig.PREF_UPDATE_SUBSCRIPTION, updateSubscription)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, autoTestAfterUpdateSubscription)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_SORT_AFTER_TEST, autoSortAfterTest)
+                        onCycleToggle()
+                    },
+                    enabled = selectedSubscription != null || isCycleRunning
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (isCycleRunning) R.string.subscription_cycle_stop
+                            else R.string.subscription_cycle_start
                         )
-                    }
-                },
-                enabled = selectedSubscription != null
-            ) {
-                Text(text = stringResource(R.string.subscription_cycle_update_now))
+                    )
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
                 Text(text = stringResource(R.string.action_cancel))
             }
         }

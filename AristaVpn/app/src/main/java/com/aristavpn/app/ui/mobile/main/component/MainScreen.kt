@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.DrawerValue
@@ -130,6 +131,8 @@ fun MainScreen(
     if (showSubscriptionUpdateDialog) {
         SubscriptionUpdateDialog(
             selectedGroupId = uiState.selectedGroupId,
+            isCycleRunning = uiState.isSubscriptionCycleRunning,
+            onCycleToggle = { mainViewModel.toggleSelectedSubscriptionCycle() },
             onLoadingStateChanged = { loading -> mainViewModel.setLoading(loading) },
             onUpdated = {
                 onAction(MainAction.RefreshGroups)
@@ -274,9 +277,10 @@ fun MainScreen(
                         StartActionButton(
                             isRunning = isRunning,
                             isTesting = isTesting,
+                            isConnected = displayText.startsWith("Connected", ignoreCase = true),
                             isDarkTheme = isDarkTheme,
                             onAction = onAction,
-                            modifier = Modifier.align(Alignment.Center)
+                            modifier = Modifier.align(Alignment.Center).offset(y = (-16).dp)
                         )
                         MainBottomBar(
                             displayText = displayText,

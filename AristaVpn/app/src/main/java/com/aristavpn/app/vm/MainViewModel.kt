@@ -568,9 +568,8 @@ class MainViewModel(
                     )
                 }
                 val selectedGroup = resolveSelectedGroup(groups)
-                // The experimental 15-minute selected-subscription cycle is temporarily disabled.
-                // Clear any persisted schedule from older app versions without touching VPN state.
-                SubscriptionUpdater.disableSelectedCycle(app)
+                setSelectedSubscriptionId(selectedGroup)
+                SubscriptionUpdater.onSelectedSubscriptionChanged(app, selectedGroup)
                 val validIds = groups.mapTo(HashSet()) { it.id }
                 groupUiFlows.keys.removeAll { it !in validIds }
                 groupServerFlows.keys.removeAll { it !in validIds }
@@ -826,8 +825,8 @@ class MainViewModel(
         if (_uiState.value.groups.none { it.id == id }) return
         mutableServerGroupState(id)
         if (uiState.value.selectedGroupId != id) {
-            SubscriptionUpdater.onSelectedSubscriptionChanged(app, id)
             setSelectedSubscriptionId(id)
+            SubscriptionUpdater.onSelectedSubscriptionChanged(app, id)
             _uiState.update {
                 it.copy(
                     selectedGroupId = id,
@@ -857,9 +856,12 @@ class MainViewModel(
     fun toggleSelectedSubscriptionCycle() {
         val groupId = uiState.value.selectedGroupId
         if (groupId.isBlank()) return
-        // Experimental 15-minute cycle is intentionally disabled pending redesign.
-        SubscriptionUpdater.disableSelectedCycle(app)
-        _uiState.update { it.copy(isSubscriptionCycleRunning = false) }
+        if (uiState.value.isSubscriptionCycleRunning) {
+            SubscriptionUpdater.stopSelectedCycle(app)
+        } else {
+            SubscriptionUpdater.startSelectedCycle(app, groupId)
+        }
+        _uiState.update { it.copy(isSubscriptionCycleRunning = isSelectedCycleActiveFor(groupId)) }
     }
 
     private fun isSelectedCycleActiveFor(groupId: String): Boolean =

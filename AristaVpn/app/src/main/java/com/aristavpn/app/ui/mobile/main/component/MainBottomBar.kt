@@ -61,6 +61,7 @@ private val BAR_MAX_WIDTH = 480.dp
 fun StartActionButton(
     isRunning: Boolean,
     isTesting: Boolean,
+    isConnected: Boolean,
     isDarkTheme: Boolean,
     onAction: (MainAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -82,14 +83,15 @@ fun StartActionButton(
         ),
         label = "startButtonPulseFraction"
     )
-    val pulseColor = if (isTesting) {
+    val shouldPulseOrange = isTesting || (isRunning && !isConnected)
+    val pulseColor = if (shouldPulseOrange) {
         lerp(Color(0xFFF97910), Color(0xFFFFB347), pulseFraction)
     } else {
         lerp(Color(0xFF16A34A), Color(0xFF86EFAC), pulseFraction)
     }
     val buttonColor = when {
-        isTesting -> pulseColor
-        isRunning -> pulseColor
+        shouldPulseOrange -> pulseColor
+        isRunning -> Color(0xFF16A34A)
         isDarkTheme -> colorFabInactiveDark
         else -> colorFabInactiveLight
     }

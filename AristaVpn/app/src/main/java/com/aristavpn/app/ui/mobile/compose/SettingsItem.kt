@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -65,7 +66,7 @@ fun CollapsiblePreferenceGroupHeader(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.secondary,
             modifier = Modifier.weight(1f)
         )
@@ -267,8 +268,12 @@ fun SettingsSwitchItem(
                     .scale(0.8f)
                     .then(LocalEditorFocus.current?.target() ?: Modifier),
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = MaterialTheme.colorScheme.onSecondary,
-                    checkedTrackColor = MaterialTheme.colorScheme.secondary
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = Color(0xFF16A34A),
+                    checkedBorderColor = Color(0xFF16A34A),
+                    uncheckedThumbColor = Color.White,
+                    uncheckedTrackColor = Color(0xFFDC2626),
+                    uncheckedBorderColor = Color(0xFFDC2626)
                 ),
                 enabled = enabled
             )
@@ -354,10 +359,10 @@ fun SettingsPresetEditItem(
                 TextButton(onClick = {
                     onValueChanged(draft.trim())
                     showDialog = false
-                }) { Text(stringResource(R.string.action_ok)) }
+                }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text(stringResource(R.string.action_ok)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDialog = false }) {
+                TextButton(onClick = { showDialog = false }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = Color.White)) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },

@@ -176,8 +176,11 @@ class SubscriptionUpdateService : Service() {
     }
 
     private fun reconnectToBestTestedServer(subId: String) {
+        val currentlySelectedId =
+            MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
         if (!SubscriptionUpdater.isSelectedCycleEnabled() ||
             SubscriptionUpdater.selectedCycleSubscriptionId() != subId ||
+            currentlySelectedId != subId ||
             !MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)
         ) return
 
