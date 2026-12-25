@@ -359,10 +359,10 @@ fun SettingsPresetEditItem(
                 TextButton(onClick = {
                     onValueChanged(draft.trim())
                     showDialog = false
-                }) { Text(stringResource(R.string.action_ok)) }
+                }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text(stringResource(R.string.action_ok)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDialog = false }) {
+                TextButton(onClick = { showDialog = false }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = Color.White)) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
