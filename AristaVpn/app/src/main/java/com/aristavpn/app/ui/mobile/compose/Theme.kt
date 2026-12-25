@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 private val LightColor = lightColorScheme(
-    primary = Color(0xFF1E3A8A), // Arista blue
+    primary = Color(0xFFf97910), // Arista orange
     onPrimary = Color(0xFFFFFFFF), // White
     primaryContainer = Color(0xFF1E3A8A), // Arista panel blue
     onPrimaryContainer = Color(0xFFFFFFFF), // White
@@ -160,7 +160,7 @@ fun AppTheme(
 ) {
     val dynamicColor by ThemeManager.dynamicColorEnabled.collectAsState()
     val context = LocalContext.current
-    val colorScheme = when {
+    val baseColorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -168,6 +168,14 @@ fun AppTheme(
         darkTheme -> DarkColor
         else -> LightColor
     }
+    // Keep interactive text/accent elements within the Arista white/orange palette,
+    // even when Android dynamic color is enabled.
+    val colorScheme = baseColorScheme.copy(
+        primary = Color(0xFFf97910),
+        onPrimary = Color.White,
+        secondary = Color(0xFFf97910),
+        onSecondary = Color.White,
+    )
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
