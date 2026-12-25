@@ -89,8 +89,6 @@ private fun CompactSettingsSwitchItem(
 fun SubscriptionUpdateDialog(
     updateViewModel: SubscriptionUpdateViewModel = viewModel(),
     selectedGroupId: String,
-    isCycleRunning: Boolean,
-    onCycleToggle: () -> Unit,
     onLoadingStateChanged: ((Boolean) -> Unit)? = null,
     onUpdated: () -> Unit = {},
     onDismiss: () -> Unit
@@ -172,12 +170,6 @@ fun SubscriptionUpdateDialog(
                     onCheckedChange = { autoSortAfterTest = it }
                 )
 
-                Text(
-                    text = stringResource(R.string.subscription_cycle_interval),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                )
             }
         },
         confirmButton = {
@@ -199,23 +191,6 @@ fun SubscriptionUpdateDialog(
                     enabled = selectedSubscription != null
                 ) {
                     Text(text = stringResource(R.string.subscription_cycle_update_now))
-                }
-                TextButton(
-                    onClick = {
-                        MmkvManager.encodeSettings(AppConfig.PREF_UPDATE_SUBSCRIPTION, updateSubscription)
-                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, autoTestAfterUpdateSubscription)
-                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
-                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_SORT_AFTER_TEST, autoSortAfterTest)
-                        onCycleToggle()
-                    },
-                    enabled = selectedSubscription != null || isCycleRunning
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (isCycleRunning) R.string.subscription_cycle_stop
-                            else R.string.subscription_cycle_start
-                        )
-                    )
                 }
             }
         },
