@@ -29,10 +29,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 private val LightColor = lightColorScheme(
-    primary = Color(0xFF000000), // Black
+    primary = Color(0xFF1E3A8A), // Arista blue
     onPrimary = Color(0xFFFFFFFF), // White
-    primaryContainer = Color(0xFFE0E0E0), // Light Gray
-    onPrimaryContainer = Color(0xFF000000), // Black
+    primaryContainer = Color(0xFF1E3A8A), // Arista panel blue
+    onPrimaryContainer = Color(0xFFFFFFFF), // White
     secondary = Color(0xFFf97910), // Orange
     onSecondary = Color(0xFFFFFFFF), // White
     secondaryContainer = Color(0xFFFFE8D6), // Pale Orange
@@ -45,12 +45,12 @@ private val LightColor = lightColorScheme(
     errorContainer = Color(0xFFFFDAD6), // Light Red
     onError = Color(0xFFFFFFFF), // White
     onErrorContainer = Color(0xFF410002), // Dark Red
-    background = Color(0xFFFFFFFF), // White
-    onBackground = Color(0xFF1C1B1F), // Near Black
-    surface = Color(0xFFFFFFFF), // White
-    onSurface = Color(0xFF1C1B1F), // Near Black
-    surfaceVariant = Color(0xFFE7E0EC), // Light Purple Gray
-    onSurfaceVariant = Color(0xFF49454F), // Dark Gray
+    background = Color(0xFF0B1C3D), // Arista navy
+    onBackground = Color(0xFFFFFFFF), // White
+    surface = Color(0xFF0B1C3D), // Arista navy
+    onSurface = Color(0xFFFFFFFF), // White
+    surfaceVariant = Color(0xFF13274F), // Arista card
+    onSurfaceVariant = Color(0xFFFFFFFF), // White
     outline = Color(0xFF79747E), // Medium Gray
     outlineVariant = Color(0xFFCAC4D0), // Light Gray
     inverseSurface = Color(0xFF313033), // Dark Gray
@@ -58,11 +58,11 @@ private val LightColor = lightColorScheme(
     inversePrimary = Color(0xFFC0C0C0), // Silver Gray
     scrim = Color(0xFF000000), // Black
     surfaceTint = Color(0xFF000000), // Black
-    surfaceContainerLowest = Color(0xFFFFFFFF), // White
-    surfaceContainerLow = Color(0xFFF7F7F7), // Very Light Gray
-    surfaceContainer = Color(0xFFF1F1F1), // Light Gray
-    surfaceContainerHigh = Color(0xFFEBEBEB), // Light Gray
-    surfaceContainerHighest = Color(0xFFE5E5E5), // Light Gray
+    surfaceContainerLowest = Color(0xFF0B1C3D), // Arista navy
+    surfaceContainerLow = Color(0xFF1E3A8A), // Arista blue
+    surfaceContainer = Color(0xFF13274F), // Arista card
+    surfaceContainerHigh = Color(0xFF13274F), // Arista card
+    surfaceContainerHighest = Color(0xFF13274F), // Arista card
 )
 
 private val DarkColor = darkColorScheme(
@@ -82,12 +82,12 @@ private val DarkColor = darkColorScheme(
     errorContainer = Color(0xFF93000A), // Dark Red
     onError = Color(0xFF690005), // Deep Red
     onErrorContainer = Color(0xFFFFDAD6), // Light Red
-    background = Color(0xFF1C1B1F), // Near Black
-    onBackground = Color(0xFFE6E1E5), // Light Gray
-    surface = Color(0xFF1C1B1F), // Near Black
-    onSurface = Color(0xFFE6E1E5), // Light Gray
-    surfaceVariant = Color(0xFF49454F), // Dark Gray
-    onSurfaceVariant = Color(0xFFCAC4D0), // Light Gray
+    background = Color(0xFF0B1C3D), // Arista navy
+    onBackground = Color(0xFFFFFFFF), // White
+    surface = Color(0xFF0B1C3D), // Arista navy
+    onSurface = Color(0xFFFFFFFF), // White
+    surfaceVariant = Color(0xFF13274F), // Arista card
+    onSurfaceVariant = Color(0xFFFFFFFF), // White
     outline = Color(0xFF938F99), // Grayish Purple
     outlineVariant = Color(0xFF49454F), // Dark Gray
     inverseSurface = Color(0xFFE6E1E5), // Light Gray
@@ -95,11 +95,11 @@ private val DarkColor = darkColorScheme(
     inversePrimary = Color(0xFF000000), // Black
     scrim = Color(0xFF000000), // Black
     surfaceTint = Color(0xFFC0C0C0), // Silver Gray
-    surfaceContainerLowest = Color(0xFF0F0F12), // Near Black
-    surfaceContainerLow = Color(0xFF1A191D), // Dark Gray
-    surfaceContainer = Color(0xFF1E1D21), // Dark Gray
-    surfaceContainerHigh = Color(0xFF282729), // Dark Gray
-    surfaceContainerHighest = Color(0xFF333234), // Dark Gray
+    surfaceContainerLowest = Color(0xFF0B1C3D), // Arista navy
+    surfaceContainerLow = Color(0xFF1E3A8A), // Arista blue
+    surfaceContainer = Color(0xFF13274F), // Arista card
+    surfaceContainerHigh = Color(0xFF13274F), // Arista card
+    surfaceContainerHighest = Color(0xFF13274F), // Arista card
 )
 
 // Semantic Colors
@@ -114,7 +114,7 @@ val dividerColorDark = Color(0xFF424242) // Dark Gray
 
 object ThemeManager {
     private val _themeMode = MutableStateFlow(
-        MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "0") ?: "0"
+        MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "1") ?: "1"
     )
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
@@ -135,7 +135,7 @@ object ThemeManager {
 
     fun refresh() {
         _themeMode.value =
-            MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "0") ?: "0"
+            MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "1") ?: "1"
         _dynamicColorEnabled.value =
             MmkvManager.decodeSettingsBool(AppConfig.PREF_DYNAMIC_COLOR, AppConfig.DEFAULT_DYNAMIC_COLOR)
     }
