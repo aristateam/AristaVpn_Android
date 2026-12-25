@@ -173,41 +173,22 @@ fun SubscriptionUpdateDialog(
             }
         },
         confirmButton = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(
-                    onClick = {
-                        MmkvManager.encodeSettings(AppConfig.PREF_UPDATE_SUBSCRIPTION, updateSubscription)
-                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, autoTestAfterUpdateSubscription)
-                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
-                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_SORT_AFTER_TEST, autoSortAfterTest)
-                        if (selectedSubscription != null) {
-                            updateViewModel.updateSubscriptionsMore(
-                                subIds = listOf(selectedGroupId),
-                                onUpdated = onUpdated
-                            )
-                        }
-                    },
-                    enabled = selectedSubscription != null
-                ) {
-                    Text(text = stringResource(R.string.subscription_cycle_update_now))
-                }
-                TextButton(
-                    onClick = {
-                        MmkvManager.encodeSettings(AppConfig.PREF_UPDATE_SUBSCRIPTION, updateSubscription)
-                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, autoTestAfterUpdateSubscription)
-                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
-                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_SORT_AFTER_TEST, autoSortAfterTest)
-                        onCycleToggle()
-                    },
-                    enabled = selectedSubscription != null || isCycleRunning
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (isCycleRunning) R.string.subscription_cycle_stop
-                            else R.string.subscription_cycle_start
+            TextButton(
+                onClick = {
+                    MmkvManager.encodeSettings(AppConfig.PREF_UPDATE_SUBSCRIPTION, updateSubscription)
+                    MmkvManager.encodeSettings(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, autoTestAfterUpdateSubscription)
+                    MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
+                    MmkvManager.encodeSettings(AppConfig.PREF_AUTO_SORT_AFTER_TEST, autoSortAfterTest)
+                    if (selectedSubscription != null) {
+                        updateViewModel.updateSubscriptionsMore(
+                            subIds = listOf(selectedGroupId),
+                            onUpdated = onUpdated
                         )
-                    )
-                }
+                    }
+                },
+                enabled = selectedSubscription != null
+            ) {
+                Text(text = stringResource(R.string.subscription_cycle_update_now))
             }
         },
         dismissButton = {
