@@ -1,6 +1,10 @@
 package com.aristavpn.app.ui.mobile.main.component
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateColor
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,14 +52,15 @@ import com.aristavpn.app.ui.mobile.compose.colorFabInactiveLight
 import com.aristavpn.app.ui.mobile.main.MainAction
 import kotlinx.coroutines.launch
 
-private val START_BUTTON_SIZE = 80.dp
-private val START_ICON_SIZE = 48.dp
+private val START_BUTTON_SIZE = 160.dp
+private val START_ICON_SIZE = 96.dp
 private val BAR_MAX_WIDTH = 480.dp
 
 /** The connection control is deliberately independent from the bottom status track. */
 @Composable
 fun StartActionButton(
     isRunning: Boolean,
+    isTesting: Boolean,
     isDarkTheme: Boolean,
     onAction: (MainAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -65,6 +70,23 @@ fun StartActionButton(
 
     LaunchedEffect(isRunning) {
         if (!isRunning) rotation.snapTo(0f)
+    }
+
+    val pulseTransition = rememberInfiniteTransition(label = "startButtonPulse")
+    val pulseColor by pulseTransition.animateColor(
+        initialValue = if (isTesting) Color(0xFFF97910) else Color(0xFF16A34A),
+        targetValue = if (isTesting) Color(0xFFFFB347) else Color(0xFF86EFAC),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 650),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "startButtonPulseColor"
+    )
+    val buttonColor = when {
+        isTesting -> pulseColor
+        isRunning -> pulseColor
+        isDarkTheme -> colorFabInactiveDark
+        else -> colorFabInactiveLight
     }
 
     FloatingActionButton(
@@ -78,8 +100,7 @@ fun StartActionButton(
         },
         modifier = modifier.size(START_BUTTON_SIZE),
         shape = CircleShape,
-        containerColor = if (isRunning) colorFabActive
-            else if (isDarkTheme) colorFabInactiveDark else colorFabInactiveLight,
+        containerColor = if (isTesting || isRunning) buttonColor else buttonColor,
         contentColor = Color.White,
     ) {
         Icon(
