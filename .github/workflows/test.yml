@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   test-and-release:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 8
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 8 || github.event.pull_request.number == 9
     name: Test and publish signed PR APKs
     runs-on: ubuntu-latest
     env:
@@ -194,7 +194,8 @@ jobs:
           set -euo pipefail
           APK_DIR="AristaVpn/app/build/outputs/apk/playstore/release"
           SHORT_SHA="${GITHUB_SHA:0:8}"
-          TAG="pr-8-v${VERSION}-${SHORT_SHA}-run-${GITHUB_RUN_NUMBER}"
+          PR_NUMBER="${{ github.event.pull_request.number || 0 }}"
+          TAG="pr-${PR_NUMBER}-v${VERSION}-${SHORT_SHA}-run-${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" \
             "$APK_DIR/AristaVpn_${VERSION}_arm64-v8a.apk" \
             "$APK_DIR/AristaVpn_${VERSION}_armeabi-v7a.apk" \
@@ -203,8 +204,8 @@ jobs:
             "$APK_DIR/AristaVpn_${VERSION}_universal.apk" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "AristaVpn ${VERSION} - PR #8 test build" \
-            --notes "Signed with the repository release keystore. Built from PR #8 for testing; this is a pre-release, not a production release." \
+            --title "AristaVpn ${VERSION} - PR #${PR_NUMBER} test build" \
+            --notes "Signed with the repository release keystore. Built from PR #${PR_NUMBER} for testing; this is a pre-release, not a production release." \
             --prerelease
 
       - name: Upload test results
