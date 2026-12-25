@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -73,6 +75,7 @@ fun ConfirmDialog(
         },
         confirmButton = {
             TextButton(
+                colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
                 onClick = { onConfirm(); onDismiss() },
                 modifier = Modifier.focusRequester(confirmFocusRequester)
             ) {
@@ -84,6 +87,7 @@ fun ConfirmDialog(
         dismissButton = dismissText?.let { text ->
             {
                 TextButton(
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
                     onClick = onDismiss,
                     modifier = Modifier.focusRequester(dismissFocusRequester)
                 ) {
@@ -166,10 +170,10 @@ fun InputDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text(confirmText) }
+            TextButton(onClick = onConfirm, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text(confirmText) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(dismissText) }
+            TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text(dismissText) }
         },
         containerColor = MaterialTheme.colorScheme.surface
     )
