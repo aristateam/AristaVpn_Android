@@ -170,12 +170,6 @@ fun SubscriptionUpdateDialog(
                     onCheckedChange = { autoSortAfterTest = it }
                 )
 
-                Text(
-                    text = stringResource(R.string.subscription_cycle_interval),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                )
             }
         },
         confirmButton = {
