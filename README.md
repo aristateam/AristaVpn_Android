@@ -9,9 +9,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aristateam/AristaPanel">AristaPanel</a>
-  ·
-  <a href="https://t.me/aristapanel">Telegram</a>
+  <a href="https://github.com/aristateam/AristaVpn_Android">
+    <img src="https://cdn.simpleicons.org/github/181717" width="18" height="18" alt="GitHub" />
+    <strong> GitHub</strong>
+  </a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="https://t.me/aristapanel">
+    <img src="https://cdn.simpleicons.org/telegram/26A5E4" width="18" height="18" alt="Telegram" />
+    <strong> Telegram</strong>
+  </a>
 </p>
 
 ---
