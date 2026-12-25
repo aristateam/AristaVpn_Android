@@ -110,16 +110,16 @@ jobs:
         with:
           name: arm64-v8a
           path: AristaVpn/app/build/outputs/apk/playstore/release/*arm64-v8a*.apk
-
           if-no-files-found: error
+
       - name: Upload armeabi-v7a APK
         if: success()
         uses: actions/upload-artifact@v7
         with:
           name: armeabi-v7a
           path: AristaVpn/app/build/outputs/apk/playstore/release/*armeabi-v7a*.apk
-
           if-no-files-found: error
+
       - name: Upload x86 APK
         if: success()
         uses: actions/upload-artifact@v7
@@ -142,8 +142,8 @@ jobs:
         with:
           name: universal-apk
           path: AristaVpn/app/build/outputs/apk/playstore/release/*universal*.apk
-
           if-no-files-found: error
+
   sign-and-release:
     needs: build
     runs-on: ubuntu-26.04
@@ -157,21 +157,16 @@ jobs:
         with:
           path: release
 
-      - name: Sign APK files
+      - name: Collect APKs for release
         run: |
-          printf '%s' "${{ secrets.GPG_PRIVATE_KEY }}" | gpg --batch --import
-          KEY=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')
           mkdir -p release-files
-          find release -type f -name '*.apk' | while read apk; do
-            cp "$apk" release-files/
-            gpg --batch --yes --local-user "$KEY" --detach-sign --output "release-files/$(basename "$apk").sig" "$apk"
-          done
-          gpg --armor --export "$KEY" > release-files/AristaVpn-public-key.asc
+          find release -type f -name '*.apk' -exec cp {} release-files/ \;
+          test "$(find release-files -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 5
 
-      - name: Upload APKs, signatures and public key to release
+      - name: Publish official GitHub release
         uses: svenstaro/upload-release-action@v2
         with:
-          file: release-files/*
+          file: release-files/*.apk
           tag: ${{ inputs.release_tag }}
           file_glob: true
           release_name: AristaVpn 1.0.0 — First Official Release
