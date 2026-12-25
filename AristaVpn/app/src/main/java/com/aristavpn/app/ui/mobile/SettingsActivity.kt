@@ -42,6 +42,7 @@ import com.aristavpn.app.ui.mobile.compose.AppTopBar
 import com.aristavpn.app.ui.mobile.compose.CollapsiblePreferenceGroupHeader
 import com.aristavpn.app.ui.mobile.compose.NavigationBarsSpacer
 import com.aristavpn.app.ui.mobile.compose.SettingsEditItem
+import com.aristavpn.app.ui.mobile.compose.SettingsPresetEditItem
 import com.aristavpn.app.ui.mobile.compose.SettingsListItem
 import com.aristavpn.app.ui.mobile.compose.SettingsMenuItem
 import com.aristavpn.app.ui.mobile.compose.SettingsSwitchItem
@@ -138,7 +139,7 @@ fun SettingsScreen(
             MmkvManager.decodeSettingsString(AppConfig.PREF_LANGUAGE, "auto") ?: "auto"
         )
     }
-    var uiModeNight by rememberMmkvString(AppConfig.PREF_UI_MODE_NIGHT, "0")
+    var uiModeNight by rememberMmkvString(AppConfig.PREF_UI_MODE_NIGHT, "1")
     var dynamicColor by rememberMmkvBool(AppConfig.PREF_DYNAMIC_COLOR, AppConfig.DEFAULT_DYNAMIC_COLOR)
 
     var ipv6Enabled by rememberMmkvBool(AppConfig.PREF_IPV6_ENABLED, false)
@@ -155,7 +156,7 @@ fun SettingsScreen(
     var outboundResolveMethod by rememberMmkvString(AppConfig.PREF_OUTBOUND_DOMAIN_RESOLVE_METHOD, AppConfig.DEFAULT_OUTBOUND_DOMAIN_RESOLVE_METHOD)
 
     var isBooted by rememberMmkvBool(AppConfig.PREF_IS_BOOTED, false)
-    var delayTestUrl by rememberMmkvString(AppConfig.PREF_DELAY_TEST_URL, "")
+    var delayTestUrl by rememberMmkvString(AppConfig.PREF_DELAY_TEST_URL, AppConfig.DELAY_TEST_URL)
     var ipApiUrl by rememberMmkvString(AppConfig.PREF_IP_API_URL, "")
     var autoRemoveInvalidAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)
     var autoSortAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, false)
@@ -412,9 +413,32 @@ fun SettingsScreen(
                     enabled = effectiveLocalProxy,
                     onCheckedChange = { socksEnableUdp = it }
                 )
-                SettingsEditItem(
+                SettingsPresetEditItem(
                     title = stringResource(R.string.title_pref_remote_dns),
                     value = remoteDns,
+                    presets = listOf(
+                        "tcp://9.9.9.9",
+                        "tcp://208.67.222.222",
+                        "tcp://208.67.220.220",
+                        "tcp://64.6.64.6",
+                        "tcp://64.6.65.6",
+                        "tcp://77.88.8.8",
+                        "tcp://77.88.8.1",
+                        "tcp://76.76.2.0",
+                        "tcp://76.76.10.0",
+                        "tcp://94.140.14.14",
+                        "tcp://94.140.15.15",
+                        "https://dns.quad9.net/dns-query",
+                        "https://doh.opendns.com/dns-query",
+                        "https://dns.google/dns-query",
+                        "https://doh.libredns.gr/dns-query",
+                        "https://dns.adguard-dns.com/dns-query",
+                        "https://doh.mullvad.net/dns-query",
+                        "https://dns.nextdns.io",
+                        "https://doh.cleanbrowsing.org/doh/security-filter/",
+                        "https://dns.comss.one/dns-query",
+                        "https://doh.dns.sb/dns-query"
+                    ),
                     onValueChanged = { remoteDns = it }
                 )
                 SettingsEditItem(
@@ -613,9 +637,22 @@ fun SettingsScreen(
                         onClick = onSystemVpnSettingsClicked
                     )
                 }
-                SettingsEditItem(
+                SettingsPresetEditItem(
                     title = stringResource(R.string.title_pref_delay_test_url),
                     value = delayTestUrl,
+                    presets = listOf(
+                        "http://connectivitycheck.gstatic.com/generate_204",
+                        "http://www.gstatic.com/generate_204",
+                        "https://www.gstatic.com/generate_204",
+                        "https://redirector.googlevideo.com/generate_204",
+                        "https://api.v2fly.org/checkConnection.svgz",
+                        "http://kernel.org",
+                        "http://cp.cloudflare.com",
+                        "https://1.1.1.1",
+                        "http://1.1.1.1",
+                        "http://captive.apple.com/hotspot-detect.html",
+                        "http://detectportal.firefox.com"
+                    ),
                     onValueChanged = { delayTestUrl = it }
                 )
                 SettingsEditItem(

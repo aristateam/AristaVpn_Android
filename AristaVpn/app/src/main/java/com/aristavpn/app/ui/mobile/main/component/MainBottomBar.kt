@@ -1,6 +1,10 @@
 package com.aristavpn.app.ui.mobile.main.component
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -42,20 +47,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aristavpn.app.R
-import com.aristavpn.app.ui.mobile.compose.colorFabActive
 import com.aristavpn.app.ui.mobile.compose.colorFabInactiveDark
 import com.aristavpn.app.ui.mobile.compose.colorFabInactiveLight
 import com.aristavpn.app.ui.mobile.main.MainAction
 import kotlinx.coroutines.launch
 
-private val START_BUTTON_SIZE = 80.dp
-private val START_ICON_SIZE = 48.dp
+private val START_BUTTON_SIZE = 160.dp
+private val START_ICON_SIZE = 96.dp
 private val BAR_MAX_WIDTH = 480.dp
 
 /** The connection control is deliberately independent from the bottom status track. */
 @Composable
 fun StartActionButton(
     isRunning: Boolean,
+    isTesting: Boolean,
     isDarkTheme: Boolean,
     onAction: (MainAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -65,6 +70,28 @@ fun StartActionButton(
 
     LaunchedEffect(isRunning) {
         if (!isRunning) rotation.snapTo(0f)
+    }
+
+    val pulseTransition = rememberInfiniteTransition(label = "startButtonPulse")
+    val pulseFraction by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 650),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "startButtonPulseFraction"
+    )
+    val pulseColor = if (isTesting) {
+        lerp(Color(0xFFF97910), Color(0xFFFFB347), pulseFraction)
+    } else {
+        lerp(Color(0xFF16A34A), Color(0xFF86EFAC), pulseFraction)
+    }
+    val buttonColor = when {
+        isTesting -> pulseColor
+        isRunning -> pulseColor
+        isDarkTheme -> colorFabInactiveDark
+        else -> colorFabInactiveLight
     }
 
     FloatingActionButton(
@@ -78,8 +105,7 @@ fun StartActionButton(
         },
         modifier = modifier.size(START_BUTTON_SIZE),
         shape = CircleShape,
-        containerColor = if (isRunning) colorFabActive
-            else if (isDarkTheme) colorFabInactiveDark else colorFabInactiveLight,
+        containerColor = buttonColor,
         contentColor = Color.White,
     ) {
         Icon(
@@ -116,7 +142,7 @@ fun MainBottomBar(
             .height(trackHeight)
             .shadow(3.dp, CircleShape)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(Color(0xFF1E3A8A))
             .clickable { onAction(MainAction.TestCurrentServer) }
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.CenterStart,

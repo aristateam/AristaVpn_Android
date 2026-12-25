@@ -1,10 +1,12 @@
 package com.aristavpn.app.ui.mobile.main.component
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -18,6 +20,8 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,7 +40,14 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aristavpn.app.R
 import com.aristavpn.app.dto.entities.ProfileItem
 import com.aristavpn.app.ui.mobile.compose.LocalDarkTheme
 import com.aristavpn.app.ui.mobile.compose.QRCodeDialog
@@ -56,6 +67,7 @@ fun MainScreen(
     val groups = uiState.groups
     val isLoading by mainViewModel.isLoading.collectAsStateWithLifecycle()
     val isRunning = uiState.isRunning
+    val isTesting = uiState.isTesting
     val displayText = mainViewModel.formatStatus(uiState.status)
     val selectedGuid = uiState.selectedGuid
     val doubleColumnDisplay = uiState.doubleColumnDisplay
@@ -191,11 +203,27 @@ fun MainScreen(
                     androidx.compose.runtime.CompositionLocalProvider(
                         LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(upperPanelHeight)
+                                .background(Color(0xFF0B1C3D))
                         ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(38.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AristaSectionHeader(R.string.section_subscriptions, Modifier.weight(0.35f))
+                                Spacer(Modifier.weight(0.05f))
+                                AristaSectionHeader(R.string.section_configs, Modifier.weight(0.60f))
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                            ) {
                             androidx.compose.runtime.CompositionLocalProvider(
                                 LocalLayoutDirection provides appLayoutDirection
                             ) {
@@ -241,11 +269,13 @@ fun MainScreen(
                                     }
                                 }
                             }
+                            }
                         }
                     }
                     Box(Modifier.fillMaxSize()) {
                         StartActionButton(
                             isRunning = isRunning,
+                            isTesting = isTesting,
                             isDarkTheme = isDarkTheme,
                             onAction = onAction,
                             modifier = Modifier.align(Alignment.Center)
@@ -261,5 +291,37 @@ fun MainScreen(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun AristaSectionHeader(
+    titleRes: Int,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .padding(horizontal = 3.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(Color(0xFF13274F))
+            .height(32.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .width(3.dp)
+                .height(32.dp)
+                .background(Color(0xFFF97910))
+        )
+        Text(
+            text = stringResource(titleRes),
+            modifier = Modifier.padding(horizontal = 9.dp),
+            color = Color.White,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.7.sp,
+            maxLines = 1,
+        )
     }
 }

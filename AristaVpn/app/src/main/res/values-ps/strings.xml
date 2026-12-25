@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="section_configs">پیکربندۍ</string>
+    <string name="section_subscriptions">ګډونونه</string>
     <string name="app_widget_name">بدلول</string>
     <string name="app_tile_name">بدلول</string>
     <string name="app_tile_first_use">د دې ځانګړتیا تر کارولو مخکې په اپ کې یو پروفایل زیات کړئ.</string>
