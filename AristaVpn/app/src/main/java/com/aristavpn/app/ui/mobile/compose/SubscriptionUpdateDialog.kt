@@ -184,6 +184,7 @@ fun SubscriptionUpdateDialog(
                         if (selectedSubscription != null) {
                             updateViewModel.updateSubscriptionsMore(
                                 subIds = listOf(selectedGroupId),
+                                selectedOnly = true,
                                 onUpdated = onUpdated
                             )
                         }
