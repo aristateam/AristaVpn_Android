@@ -32,6 +32,17 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
+internal fun resolveSubscriptionUpdateTargets(
+    requestedSubIds: List<String>,
+    currentlySelectedId: String,
+    selectedOnly: Boolean,
+): List<String> {
+    val distinctRequested = requestedSubIds.filter { it.isNotBlank() }.distinct()
+    if (!selectedOnly) return distinctRequested
+    if (currentlySelectedId.isBlank()) return emptyList()
+    return distinctRequested.filter { it == currentlySelectedId }
+}
+
 class SubscriptionUpdateService : Service() {
 
     override fun attachBaseContext(newBase: Context?) {
@@ -97,13 +108,36 @@ class SubscriptionUpdateService : Service() {
     }
 
     private fun handleUpdateStart(message: SubscriptionUpdateMessage, requestId: String?) {
-        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService starting update task for ${message.subIds.size} subscriptions")
+        val currentlySelectedId =
+            MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+        val targetSubIds = resolveSubscriptionUpdateTargets(
+            requestedSubIds = message.subIds,
+            currentlySelectedId = currentlySelectedId,
+            selectedOnly = message.selectedOnly
+        )
+        if (targetSubIds.isEmpty()) {
+            LogUtil.w(
+                AppConfig.TAG,
+                "SubscriptionUpdateService: rejected empty or stale selected-only update request"
+            )
+            MessageHelper.sendMsg2UI(
+                this,
+                AppConfig.MSG_SUB_UPDATE_FINISH,
+                "",
+                requestId
+            )
+            NotificationHelper.stopForeground(this)
+            stopSelf()
+            return
+        }
+
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService starting update task for ${targetSubIds.size} subscriptions")
 
         runningTasks.incrementAndGet()
         serviceScope.launch {
             try {
                 updateSemaphore.withPermit {
-                    message.subIds.forEach { subId ->
+                    targetSubIds.forEach { subId ->
                         val subscriptionMutex = subscriptionMutexes.computeIfAbsent(subId) { Mutex() }
                         subscriptionMutex.withLock {
                             updateSingle(subId, message.forcedUpdate)
@@ -119,7 +153,7 @@ class SubscriptionUpdateService : Service() {
                 MessageHelper.sendMsg2UI(
                     this@SubscriptionUpdateService,
                     AppConfig.MSG_SUB_UPDATE_FINISH,
-                    message.subIds.singleOrNull().orEmpty(),
+                    targetSubIds.singleOrNull().orEmpty(),
                     requestId
                 )
                 if (runningTasks.decrementAndGet() == 0 && activeWorkers.isEmpty()) {
