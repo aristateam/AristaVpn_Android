@@ -32,6 +32,11 @@ class TvAboutActivity : BaseComponentActivity() {
             }
         }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 48.dp, vertical = 8.dp)) {
+                Text("AristaVpn", style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.about_description), modifier = Modifier.padding(top = 12.dp))
+                Text(stringResource(R.string.about_developer), modifier = Modifier.padding(top = 8.dp))
+                Text(stringResource(R.string.about_github), modifier = Modifier.padding(top = 8.dp))
+                Text(stringResource(R.string.about_license), modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
                 Button(onClick = { viewModel.openTelegramChannelUrl(context) }) {
                     Text(stringResource(R.string.title_tg_channel))
                 }
