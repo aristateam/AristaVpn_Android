@@ -141,7 +141,7 @@ class SubscriptionUpdateService : Service() {
                     targetSubIds.forEach { subId ->
                         val subscriptionMutex = subscriptionMutexes.computeIfAbsent(subId) { Mutex() }
                         subscriptionMutex.withLock {
-                            updateSingle(subId, message.forcedUpdate)
+                            updateSingle(subId, message.forcedUpdate, message.selectedOnly)
                             if (message.reconnectIfRunning) {
                                 reconnectToBestTestedServer(subId)
                             }
@@ -165,7 +165,14 @@ class SubscriptionUpdateService : Service() {
         }
     }
 
-    private suspend fun updateSingle(subId: String, forcedUpdate: Boolean) {
+    private suspend fun updateSingle(subId: String, forcedUpdate: Boolean, selectedOnly: Boolean) {
+        if (selectedOnly &&
+            MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() != subId
+        ) {
+            LogUtil.i(AppConfig.TAG, "Skipping update for stale selected subscription $subId")
+            return
+        }
+
         val subItem = MmkvManager.decodeSubscription(subId) ?: return
         if (!subItem.enabled || subItem.url.isEmpty()) {
             return
@@ -184,8 +191,24 @@ class SubscriptionUpdateService : Service() {
             AristaVpnConfigManager.updateConfigViaSub(sub)
         }
 
+        // A selected-only request may become stale while the subscription URL is downloading.
+        // Do not start a Real Delay batch for the old subscription after the user switches away.
+        if (selectedOnly &&
+            MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() != subId
+        ) {
+            LogUtil.i(AppConfig.TAG, "Stopping stale selected-subscription cycle after update: $subId")
+            return
+        }
+
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)) {
-            testSubscriptionServers(sub)
+            testSubscriptionServers(sub, selectedOnly)
+
+            if (selectedOnly &&
+                MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() != subId
+            ) {
+                LogUtil.i(AppConfig.TAG, "Skipping post-test actions for stale selected subscription $subId")
+                return
+            }
 
             if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
                 LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: removing invalid servers for ${subItem.remarks}")
@@ -206,8 +229,7 @@ class SubscriptionUpdateService : Service() {
                 AristaVpnConfigManager.sortByTestResultsForSub(subId)
             }
 
-            // Select from the results of this completed batch only. The experimental
-            // SelectedCycleTask remains disabled and is not involved in this path.
+            // Apply the best result only if this subscription is still the active selection.
             selectBestTestedServerIfCurrentSubscription(subId)
         }
 
@@ -220,7 +242,7 @@ class SubscriptionUpdateService : Service() {
 
     /**
      * Applies the fastest successful Real Delay result for the currently selected subscription.
-     * This is deliberately independent of the disabled experimental SelectedCycleTask.
+     * This is deliberately independent of the WorkManager scheduling implementation.
      */
     private fun selectBestTestedServerIfCurrentSubscription(subId: String) {
         val currentlySelectedId =
@@ -265,7 +287,7 @@ class SubscriptionUpdateService : Service() {
         }
     }
 
-    private suspend fun testSubscriptionServers(sub: SubscriptionCache) {
+    private suspend fun testSubscriptionServers(sub: SubscriptionCache, selectedOnly: Boolean) {
         val subId = sub.guid
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: starting test phase for ${sub.subscription.remarks}")
         showNotification(
@@ -282,9 +304,19 @@ class SubscriptionUpdateService : Service() {
                 context = this,
                 guids = guids,
                 onEvent = { event ->
-                    handleWorkerEvent(event, sub.subscription.remarks) {
+                    val selectionChanged = selectedOnly &&
+                        MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() != subId
+                    if (selectionChanged) {
+                        // Cancel the old batch as soon as its next result/progress event arrives.
+                        // Complete the waiter explicitly because a cancelled worker emits no Finish event.
+                        worker.cancel()
                         activeWorkers.remove(worker)
                         deferred.complete(Unit)
+                    } else {
+                        handleWorkerEvent(event, sub.subscription.remarks) {
+                            activeWorkers.remove(worker)
+                            deferred.complete(Unit)
+                        }
                     }
                 }
             )
