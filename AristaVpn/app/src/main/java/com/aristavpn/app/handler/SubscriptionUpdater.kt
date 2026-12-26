@@ -106,12 +106,19 @@ object SubscriptionUpdater {
 
         // The subscriptions section uses one shared 30-minute auto-update policy.
         // Persist it so existing and newly imported subscriptions use the same setting.
+        var settingsMigrated = false
         if (subItem.enabled && subItem.url.isNotBlank()) {
             if (!subItem.autoUpdate || subItem.updateInterval != SUBSCRIPTION_AUTO_INTERVAL_MINUTES) {
                 subItem.autoUpdate = true
                 subItem.updateInterval = SUBSCRIPTION_AUTO_INTERVAL_MINUTES
                 MmkvManager.encodeSubscription(subId, subItem)
+                settingsMigrated = true
             }
+        }
+        val workPolicy = if (settingsMigrated) {
+            ExistingPeriodicWorkPolicy.REPLACE
+        } else {
+            existingWorkPolicy
         }
 
         if (!shouldScheduleSubscriptionAutoUpdate(
@@ -149,7 +156,7 @@ object SubscriptionUpdater {
         }
 
         // Add a small floor to initial delay to prevent rapid rescheduling loops.
-        if (existingWorkPolicy == ExistingPeriodicWorkPolicy.REPLACE && initialDelayMillis < 5000L) {
+        if (workPolicy == ExistingPeriodicWorkPolicy.REPLACE && initialDelayMillis < 5000L) {
             initialDelayMillis = 5000L
         }
 
@@ -166,14 +173,14 @@ object SubscriptionUpdater {
 
         rw.enqueueUniquePeriodicWork(
             taskName(subId),
-            existingWorkPolicy,
+            workPolicy,
             request
         )
 
         LogUtil.i(
             AppConfig.TAG,
             "SubscriptionUpdater: scheduled [${subItem.remarks}] interval=${intervalMinutes}min " +
-                    "initialDelay=${initialDelayMillis / 1000}s policy=$existingWorkPolicy"
+                    "initialDelay=${initialDelayMillis / 1000}s policy=$workPolicy"
         )
     }
 
