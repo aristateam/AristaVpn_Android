@@ -1,6 +1,8 @@
 package com.aristavpn.app.ui.mobile.compose
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
@@ -333,38 +336,56 @@ fun SettingsPresetEditItem(
                             modifier = Modifier.padding(start = 8.dp, bottom = 4.dp)
                         )
                         val presetScrollState = rememberScrollState()
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 280.dp)
-                                .verticalScrollbar(
-                                    presetScrollState,
-                                    ScrollbarConfig(
-                                        thickness = 5.dp,
-                                        fadeOutDurationMs = 2500
+                        Box {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 280.dp)
+                                    .verticalScrollbar(
+                                        presetScrollState,
+                                        ScrollbarConfig(
+                                            thickness = 5.dp,
+                                            fadeOutDurationMs = 2500
+                                        )
                                     )
-                                )
-                                .verticalScroll(presetScrollState)
-                        ) {
-                            presets.forEach { preset ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { draft = preset }
-                                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    RadioButton(
-                                        selected = draft == preset,
-                                        onClick = { draft = preset }
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = preset,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                    .verticalScroll(presetScrollState)
+                            ) {
+                                presets.forEach { preset ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { draft = preset }
+                                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RadioButton(
+                                            selected = draft == preset,
+                                            onClick = { draft = preset }
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = preset,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
+                            }
+                            if (presets.size > 4) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .height(18.dp)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.Transparent,
+                                                    MaterialTheme.colorScheme.surface
+                                                )
+                                            )
+                                        )
+                                )
                             }
                         }
                         Text(
