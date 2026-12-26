@@ -568,4 +568,6 @@
     <string name="action_more">Daha çox</string>
     <string name="action_clear">Təmizlə</string>
     <string name="connection_connected_tv">Qoşuldu</string>
+    <string name="preset_options_count">%1$d seçim</string>
+    <string name="preset_options_scroll_hint">Daha çox seçim görmək üçün siyahını yuxarı və ya aşağı sürüşdürün</string>
 </resources>
