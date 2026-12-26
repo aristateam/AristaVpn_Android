@@ -7,11 +7,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -326,12 +326,27 @@ fun SettingsPresetEditItem(
                         modifier = Modifier.padding(horizontal = 0.dp)
                     )
                     if (presetsExpanded) {
-                        LazyColumn(
+                        Text(
+                            text = stringResource(R.string.preset_options_count, presets.size),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp, bottom = 4.dp)
+                        )
+                        val presetScrollState = rememberScrollState()
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 280.dp)
+                                .verticalScrollbar(
+                                    presetScrollState,
+                                    ScrollbarConfig(
+                                        thickness = 5.dp,
+                                        fadeOutDurationMs = 2500
+                                    )
+                                )
+                                .verticalScroll(presetScrollState)
                         ) {
-                            items(presets) { preset ->
+                            presets.forEach { preset ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -352,6 +367,14 @@ fun SettingsPresetEditItem(
                                 }
                             }
                         }
+                        Text(
+                            text = stringResource(R.string.preset_options_scroll_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp, start = 8.dp, end = 8.dp)
+                        )
                     }
                 }
             },
