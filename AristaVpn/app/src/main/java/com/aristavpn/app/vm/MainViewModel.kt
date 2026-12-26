@@ -580,7 +580,6 @@ class MainViewModel(
                         groups = groups,
                         selectedGroupId = selectedGroup,
                         selectedGuid = getSelectServer(),
-                        isSubscriptionCycleRunning = isSelectedCycleActiveFor(selectedGroup),
                     )
                 }
                 groups.forEach { mutableServerGroupState(it.id) }
@@ -829,8 +828,7 @@ class MainViewModel(
             SubscriptionUpdater.onSelectedSubscriptionChanged(app, id)
             _uiState.update {
                 it.copy(
-                    selectedGroupId = id,
-                    isSubscriptionCycleRunning = isSelectedCycleActiveFor(id)
+                    selectedGroupId = id
                 )
             }
         }
@@ -852,16 +850,6 @@ class MainViewModel(
             }
         }
     }
-
-    fun toggleSelectedSubscriptionCycle() {
-        SubscriptionUpdater.disableSelectedCycle(app)
-        _uiState.update { it.copy(isSubscriptionCycleRunning = false) }
-    }
-
-    private fun isSelectedCycleActiveFor(groupId: String): Boolean =
-        groupId.isNotBlank() &&
-            SubscriptionUpdater.isSelectedCycleEnabled() &&
-            SubscriptionUpdater.selectedCycleSubscriptionId() == groupId
 
     fun reloadAllGroups(groupIds: List<String>) {
         reloadJob?.cancel()
