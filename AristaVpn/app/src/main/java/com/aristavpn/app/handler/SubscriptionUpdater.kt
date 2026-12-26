@@ -176,113 +176,16 @@ object SubscriptionUpdater {
         )
     }
 
-    // -------------------------------------------------------------------------
-    // Selected subscription cycle
-    // -------------------------------------------------------------------------
-
-    private const val SELECTED_CYCLE_WORK_NAME = "selected_subscription_update_cycle"
-    private const val KEY_SELECTED_CYCLE_ENABLED = "selected_subscription_cycle_enabled"
-    private const val KEY_SELECTED_CYCLE_SUB_ID = "selected_subscription_cycle_sub_id"
-    private const val KEY_SELECTED_CYCLE_INPUT_SUB_ID = "selectedCycleSubId"
-    private const val SELECTED_CYCLE_INTERVAL_MINUTES = 15L
-
-    fun isSelectedCycleEnabled(): Boolean = false
-
     /**
-     * Permanently disables the experimental periodic selected-subscription cycle.
-     * Kept separate from subscription update service cancellation so manual updates remain intact.
+     * Reconcile auto-update work when the selected subscription changes.
+     * The independent experimental 15-minute cycle has been removed.
      */
-    fun disableSelectedCycle(context: Context = AristaVpnApplication.application) {
-        MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_ENABLED, false)
-        MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_SUB_ID, "")
-        RemoteWorkManager.getInstance(context).cancelUniqueWork(SELECTED_CYCLE_WORK_NAME)
-    }
-
-    fun selectedCycleSubscriptionId(): String =
-        MmkvManager.decodeSettingsString(KEY_SELECTED_CYCLE_SUB_ID, "").orEmpty()
-
-    /**
-     * Starts an immediate run and persists a unique 15-minute periodic cycle for one group.
-     * This work is independent from the VPN service lifecycle.
-     */
-    fun startSelectedCycle(context: Context = AristaVpnApplication.application, subId: String) {
-        // Experimental 15-minute cycle is disabled; manual subscription updates remain available.
-        disableSelectedCycle(context)
-        LogUtil.i(AppConfig.TAG, "Selected subscription cycle is disabled")
-    }
-
-    /**
-     * Rebinds an active cycle to the newly selected subscription. The previous update service
-     * is stopped before the new subscription is submitted; no VPN start/stop action is issued.
-     */
-    fun onSelectedSubscriptionChanged(context: Context = AristaVpnApplication.application, subId: String) {
-        // Keep the legacy 15-minute experimental cycle disabled. Reconcile only the
-        // standard auto-update task for the newly selected subscription.
-        disableSelectedCycle(context)
+    fun onSelectedSubscriptionChanged(
+        context: Context = AristaVpnApplication.application,
+        subId: String
+    ) {
         sync(context)
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: auto-update selection changed to $subId")
-    }
-
-    fun stopSelectedCycle(context: Context = AristaVpnApplication.application) {
-        disableSelectedCycle(context)
-        MessageHelper.sendMsg2SubscriptionService(
-            context,
-            SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_CANCEL, false)
-        )
-        LogUtil.i(AppConfig.TAG, "Selected subscription cycle stopped")
-    }
-
-    private fun scheduleSelectedCycle(context: Context, subId: String) {
-        val request = PeriodicWorkRequestBuilder<SelectedCycleTask>(
-            SELECTED_CYCLE_INTERVAL_MINUTES,
-            TimeUnit.MINUTES
-        )
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build()
-            )
-            .setInputData(workDataOf(KEY_SELECTED_CYCLE_INPUT_SUB_ID to subId))
-            .setInitialDelay(SELECTED_CYCLE_INTERVAL_MINUTES, TimeUnit.MINUTES)
-            .addTag(SELECTED_CYCLE_WORK_NAME)
-            .build()
-
-        RemoteWorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            SELECTED_CYCLE_WORK_NAME,
-            ExistingPeriodicWorkPolicy.REPLACE,
-            request
-        )
-    }
-
-    class SelectedCycleTask(context: Context, params: WorkerParameters) :
-        CoroutineWorker(context, params) {
-        override suspend fun doWork(): Result {
-            val requestedSubId = inputData.getString(KEY_SELECTED_CYCLE_INPUT_SUB_ID)
-                ?: return Result.success()
-            val currentlySelectedId =
-                MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
-            if (!MmkvManager.decodeSettingsBool(KEY_SELECTED_CYCLE_ENABLED, false) ||
-                MmkvManager.decodeSettingsString(KEY_SELECTED_CYCLE_SUB_ID, "") != requestedSubId ||
-                currentlySelectedId != requestedSubId
-            ) {
-                return Result.success()
-            }
-
-            val subscription = MmkvManager.decodeSubscription(requestedSubId)
-                ?: return Result.success()
-            if (!subscription.enabled || subscription.url.isBlank()) return Result.success()
-
-            MessageHelper.sendMsg2SubscriptionService(
-                applicationContext,
-                SubscriptionUpdateMessage(
-                    AppConfig.MSG_SUB_UPDATE_START,
-                    false,
-                    listOf(requestedSubId),
-                    reconnectIfRunning = true
-                )
-            )
-            return Result.success()
-        }
     }
 
     // -------------------------------------------------------------------------
