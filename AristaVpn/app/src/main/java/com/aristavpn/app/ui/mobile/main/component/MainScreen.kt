@@ -139,11 +139,6 @@ fun MainScreen(
                 mainViewModel.toggleSelectedSubscriptionCycle()
                 showSubscriptionUpdateDialog = false
             },
-            onLoadingStateChanged = { loading -> mainViewModel.setLoading(loading) },
-            onUpdated = {
-                onAction(MainAction.RefreshGroups)
-                mainViewModel.refreshSelectedGuid()
-            },
             onDismiss = { showSubscriptionUpdateDialog = false }
         )
     }
