@@ -574,4 +574,6 @@
     <string name="action_more">المزيد</string>
     <string name="action_clear">مسح</string>
     <string name="connection_connected_tv">متصل</string>
+    <string name="preset_options_count">%1$d خيارات</string>
+    <string name="preset_options_scroll_hint">اسحب القائمة إلى الأعلى أو الأسفل لرؤية المزيد من الخيارات</string>
 </resources>
