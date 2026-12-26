@@ -23,8 +23,8 @@ android {
         applicationId = "com.aristavpn.app"
         minSdk = 24
         targetSdk = 37
-        versionCode = 768
-        versionName = providers.gradleProperty("APP_VERSION_NAME").getOrElse("1.0.0")
+        versionCode = 769
+        versionName = providers.gradleProperty("APP_VERSION_NAME").getOrElse("1.0.1")
 
         val abiFilterList = providers.gradleProperty("ABI_FILTERS").orNull?.split(';')
         splits {
