@@ -139,10 +139,7 @@ class SubscriptionUpdateService : Service() {
                     targetSubIds.forEach { subId ->
                         val subscriptionMutex = subscriptionMutexes.computeIfAbsent(subId) { Mutex() }
                         subscriptionMutex.withLock {
-                            val tested = updateSingle(subId, message.forcedUpdate)
-                            if (tested) {
-                                BestNodeSelector.selectAndApply(this@SubscriptionUpdateService, subId)
-                            }
+                            updateSingle(subId, message.forcedUpdate)
                         }
                     }
                 }
@@ -163,10 +160,10 @@ class SubscriptionUpdateService : Service() {
         }
     }
 
-    private suspend fun updateSingle(subId: String, forcedUpdate: Boolean): Boolean {
-        val subItem = MmkvManager.decodeSubscription(subId) ?: return false
+    private suspend fun updateSingle(subId: String, forcedUpdate: Boolean) {
+        val subItem = MmkvManager.decodeSubscription(subId) ?: return
         if (!subItem.enabled || subItem.url.isEmpty()) {
-            return false
+            return
         }
 
         val sub = SubscriptionCache(subId, subItem)
@@ -208,7 +205,6 @@ class SubscriptionUpdateService : Service() {
         }
 
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Finished ${subItem.remarks}")
-        return autoTestEnabled
     }
 
     private suspend fun testSubscriptionServers(sub: SubscriptionCache) {
@@ -239,6 +235,7 @@ class SubscriptionUpdateService : Service() {
             worker.start()
             deferred.await()
             LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: test phase finished for ${sub.subscription.remarks}")
+            BestNodeSelector.selectAndApply(this, subId)
         }
     }
 
