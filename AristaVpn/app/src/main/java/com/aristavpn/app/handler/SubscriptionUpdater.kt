@@ -110,6 +110,17 @@ object SubscriptionUpdater {
         val rw = RemoteWorkManager.getInstance(context)
         val selectedSubscriptionId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+        if (isSelectedCycleEnabled() && selectedCycleSubscriptionId() == subId) {
+            // The explicit 15-minute selected-subscription cycle owns updates while enabled.
+            // Avoid running a second, overlapping auto-update worker for the same subscription.
+            cancelOne(context, subId)
+            LogUtil.d(
+                AppConfig.TAG,
+                "SubscriptionUpdater: standard auto-update paused while selected cycle is active for ${subItem.remarks}"
+            )
+            return
+        }
+
         if (!shouldScheduleSubscriptionAutoUpdate(
                 subscriptionId = subId,
                 selectedSubscriptionId = selectedSubscriptionId,
@@ -186,11 +197,12 @@ object SubscriptionUpdater {
     private const val KEY_SELECTED_CYCLE_INPUT_SUB_ID = "selectedCycleSubId"
     private const val SELECTED_CYCLE_INTERVAL_MINUTES = 15L
 
-    fun isSelectedCycleEnabled(): Boolean = false
+    fun isSelectedCycleEnabled(): Boolean =
+        MmkvManager.decodeSettingsBool(KEY_SELECTED_CYCLE_ENABLED, false)
 
     /**
-     * Permanently disables the experimental periodic selected-subscription cycle.
-     * Kept separate from subscription update service cancellation so manual updates remain intact.
+     * Disables only the explicit selected-subscription cycle. Standard/manual update paths
+     * remain available and are reconciled separately.
      */
     fun disableSelectedCycle(context: Context = AristaVpnApplication.application) {
         MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_ENABLED, false)
@@ -202,25 +214,77 @@ object SubscriptionUpdater {
         MmkvManager.decodeSettingsString(KEY_SELECTED_CYCLE_SUB_ID, "").orEmpty()
 
     /**
-     * Starts an immediate run and persists a unique 15-minute periodic cycle for one group.
-     * This work is independent from the VPN service lifecycle.
+     * Starts an immediate update-and-test run, then repeats it every 15 minutes for exactly
+     * the currently selected subscription. The cycle never starts the VPN service.
      */
     fun startSelectedCycle(context: Context = AristaVpnApplication.application, subId: String) {
-        // Experimental 15-minute cycle is disabled; manual subscription updates remain available.
-        disableSelectedCycle(context)
-        LogUtil.i(AppConfig.TAG, "Selected subscription cycle is disabled")
+        val currentlySelectedId =
+            MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+        val subscription = MmkvManager.decodeSubscription(subId)
+        if (subId.isBlank() || currentlySelectedId != subId ||
+            subscription == null || !subscription.enabled || subscription.url.isBlank()
+        ) {
+            disableSelectedCycle(context)
+            LogUtil.w(AppConfig.TAG, "Selected subscription cycle not started: invalid or stale subscription $subId")
+            return
+        }
+
+        MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_ENABLED, true)
+        MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_SUB_ID, subId)
+
+        // The selected cycle owns this subscription's periodic work while it is active.
+        cancelOne(context, subId)
+        scheduleSelectedCycle(context, subId)
+
+        MessageHelper.sendMsg2SubscriptionService(
+            context,
+            SubscriptionUpdateMessage(
+                AppConfig.MSG_SUB_UPDATE_START,
+                false,
+                listOf(subId),
+                selectedOnly = true
+            )
+        )
+        LogUtil.i(AppConfig.TAG, "Selected subscription cycle started for $subId (15-minute interval)")
     }
 
     /**
-     * Rebinds an active cycle to the newly selected subscription. The previous update service
-     * is stopped before the new subscription is submitted; no VPN start/stop action is issued.
+     * If the user changes subscriptions while the cycle is enabled, move the cycle to the
+     * new selection, cancel the previous schedule, and immediately update/test only the new one.
      */
     fun onSelectedSubscriptionChanged(context: Context = AristaVpnApplication.application, subId: String) {
-        // Keep the legacy 15-minute experimental cycle disabled. Reconcile only the
-        // standard auto-update task for the newly selected subscription.
-        disableSelectedCycle(context)
+        val cycleWasEnabled = isSelectedCycleEnabled()
+        val previousSubId = selectedCycleSubscriptionId()
+        if (cycleWasEnabled) {
+            RemoteWorkManager.getInstance(context).cancelUniqueWork(SELECTED_CYCLE_WORK_NAME)
+            if (previousSubId.isNotBlank()) cancelOne(context, previousSubId)
+
+            val subscription = MmkvManager.decodeSubscription(subId)
+            if (subId.isNotBlank() && subscription != null &&
+                subscription.enabled && subscription.url.isNotBlank() &&
+                MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() == subId
+            ) {
+                MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_SUB_ID, subId)
+                cancelOne(context, subId)
+                scheduleSelectedCycle(context, subId)
+                MessageHelper.sendMsg2SubscriptionService(
+                    context,
+                    SubscriptionUpdateMessage(
+                        AppConfig.MSG_SUB_UPDATE_START,
+                        false,
+                        listOf(subId),
+                        selectedOnly = true
+                    )
+                )
+                LogUtil.i(AppConfig.TAG, "Selected subscription cycle moved from $previousSubId to $subId")
+            } else {
+                disableSelectedCycle(context)
+                LogUtil.w(AppConfig.TAG, "Selected subscription cycle stopped: new selection is not updateable")
+            }
+        }
+
         sync(context)
-        LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: auto-update selection changed to $subId")
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: selection changed to $subId")
     }
 
     fun stopSelectedCycle(context: Context = AristaVpnApplication.application) {
@@ -272,13 +336,19 @@ object SubscriptionUpdater {
                 ?: return Result.success()
             if (!subscription.enabled || subscription.url.isBlank()) return Result.success()
 
+            // Re-check the active selection immediately before dispatch. The service also
+            // enforces selectedOnly, closing the race if the user switches at this point.
+            if (MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() != requestedSubId) {
+                return Result.success()
+            }
+
             MessageHelper.sendMsg2SubscriptionService(
                 applicationContext,
                 SubscriptionUpdateMessage(
                     AppConfig.MSG_SUB_UPDATE_START,
                     false,
                     listOf(requestedSubId),
-                    reconnectIfRunning = true
+                    selectedOnly = true
                 )
             )
             return Result.success()
