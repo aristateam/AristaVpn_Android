@@ -565,4 +565,6 @@
     <string name="action_back">Voltar</string>
     <string name="action_more">Mais</string>
     <string name="action_clear">Limpar</string>
+    <string name="preset_options_count">%1$d opções</string>
+    <string name="preset_options_scroll_hint">Deslize a lista para cima ou para baixo para ver mais opções</string>
 </resources>
