@@ -31,9 +31,8 @@ object SubscriptionUpdater {
     // -------------------------------------------------------------------------
 
     /**
-     * Reconcile periodic work against the currently selected subscription.
-     * Any previously scheduled work for a non-selected subscription is cancelled.
-     * Startup/boot callers keep the selected subscription's existing schedule.
+     * Reconcile the independent 30-minute auto-update work for every enabled subscription.
+     * Startup/boot callers keep each subscription's existing schedule.
      */
     fun sync(
         context: Context = AristaVpnApplication.application,
@@ -125,7 +124,7 @@ object SubscriptionUpdater {
             cancelOne(context, subId)
             LogUtil.d(
                 AppConfig.TAG,
-                "SubscriptionUpdater: cancelled non-selected/disabled task for ${subItem.remarks}"
+                "SubscriptionUpdater: cancelled disabled/invalid task for ${subItem.remarks}"
             )
             return
         }
@@ -224,8 +223,8 @@ object SubscriptionUpdater {
         MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_ENABLED, true)
         MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_SUB_ID, subId)
 
-        // The selected cycle owns this subscription's periodic work while it is active.
-        cancelOne(context, subId)
+        // Keep the independent 30-minute subscription update scheduled while the 15-minute
+        // selected-subscription update/test cycle is active.
         scheduleSelectedCycle(context, subId)
         sync(context)
 
