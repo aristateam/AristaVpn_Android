@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test
 class SubscriptionUpdaterScopeTest {
 
     @Test
-    fun schedulesAutoUpdateForTheSelectedSubscription() {
+    fun schedulesAutoUpdateForSelectedSubscription() {
         assertTrue(
             shouldScheduleSubscriptionAutoUpdate(
                 subscriptionId = "subscription-a",
@@ -19,8 +19,8 @@ class SubscriptionUpdaterScopeTest {
     }
 
     @Test
-    fun rejectsAutoUpdateForANonSelectedSubscription() {
-        assertFalse(
+    fun schedulesAutoUpdateForNonSelectedSubscription() {
+        assertTrue(
             shouldScheduleSubscriptionAutoUpdate(
                 subscriptionId = "subscription-a",
                 selectedSubscriptionId = "subscription-b",
@@ -31,8 +31,8 @@ class SubscriptionUpdaterScopeTest {
     }
 
     @Test
-    fun rejectsSchedulingWhenThereIsNoSelectedSubscription() {
-        assertFalse(
+    fun doesNotRequireASelectedSubscription() {
+        assertTrue(
             shouldScheduleSubscriptionAutoUpdate(
                 subscriptionId = "subscription-a",
                 selectedSubscriptionId = "",
@@ -43,7 +43,7 @@ class SubscriptionUpdaterScopeTest {
     }
 
     @Test
-    fun respectsTheAutoUpdateSetting() {
+    fun respectsDisabledAutoUpdate() {
         assertFalse(
             shouldScheduleSubscriptionAutoUpdate(
                 subscriptionId = "subscription-a",
