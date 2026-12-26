@@ -482,4 +482,6 @@
     <string name="action_more">نور</string>
     <string name="action_clear">پاکول</string>
     <string name="connection_connected_tv">وصل دی</string>
+    <string name="preset_options_count">%1$d اختیارونه</string>
+    <string name="preset_options_scroll_hint">د نورو اختیارونو لیدلو لپاره لېست پورته یا ښکته کش کړئ</string>
 </resources>
