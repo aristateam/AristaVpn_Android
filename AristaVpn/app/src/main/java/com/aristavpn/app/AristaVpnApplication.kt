@@ -47,7 +47,6 @@ class AristaVpnApplication : Application() {
         SettingsManager.initApp(this)
         AristaPanelSubscriptions.ensureInstalled(this)
         SubscriptionUpdater.sync(this)
-        SubscriptionUpdater.disableSelectedCycle(this)
 
         // Initialize theme state from MMKV
         ThemeManager.refresh()
