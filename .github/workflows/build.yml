@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - fix/independent-best-node-selection
+      - fix/select-best-node-after-periodic-real-delay
   workflow_dispatch:
     inputs:
       release_tag:
