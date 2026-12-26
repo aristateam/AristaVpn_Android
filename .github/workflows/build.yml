@@ -6,6 +6,7 @@ on:
       - main
       - fix/independent-best-node-selection
       - fix/select-best-node-after-periodic-real-delay
+      # Build the selected-subscription cycle changes on this test branch.
   workflow_dispatch:
     inputs:
       release_tag:
