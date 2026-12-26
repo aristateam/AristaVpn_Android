@@ -564,4 +564,6 @@
     <string name="action_more">更多</string>
     <string name="action_clear">清除</string>
     <string name="connection_connected_tv">已連線</string>
+    <string name="preset_options_count">%1$d 個選項</string>
+    <string name="preset_options_scroll_hint">向上或向下滑動清單以查看更多選項</string>
 </resources>
