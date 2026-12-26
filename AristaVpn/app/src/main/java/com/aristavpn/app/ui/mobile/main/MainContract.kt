@@ -32,7 +32,6 @@ data class MainUiState(
     val confirmRemove: Boolean = false,
     val doubleColumnDisplay: Boolean = false,
     val shareQRCodeBitmap: Bitmap? = null,
-    val isSubscriptionCycleRunning: Boolean = false
 )
 
 /**
