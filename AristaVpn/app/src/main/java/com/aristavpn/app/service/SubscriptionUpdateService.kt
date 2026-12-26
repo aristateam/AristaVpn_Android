@@ -25,6 +25,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -56,6 +59,7 @@ class SubscriptionUpdateService : Service() {
 
     // manage active batch workers so each batch is independent and cancellable
     private val activeWorkers = ConcurrentHashMap<String, RealPingWorkerService>()
+    private val selectedCycleWorkers = ConcurrentHashMap<String, RealPingWorkerService>()
     private val subscriptionMutexes = ConcurrentHashMap<String, Mutex>()
     @Volatile private var selectedCycleJob: Job? = null
     @Volatile private var selectedCycleSubId: String = ""
@@ -149,7 +153,12 @@ class SubscriptionUpdateService : Service() {
             }
             // A request for a different selected subscription supersedes the previous cycle.
             selectedCycleJob?.cancel()
-            targetSubIds.forEach { subId -> activeWorkers.remove(subId)?.cancel() }
+            targetSubIds.forEach { subId ->
+                selectedCycleWorkers.remove(subId)?.let { worker ->
+                    activeWorkers.remove(subId, worker)
+                    worker.cancel()
+                }
+            }
             selectedCycleSubId = requestedCycleSubId
         }
 
@@ -196,7 +205,10 @@ class SubscriptionUpdateService : Service() {
     private fun cancelSelectedCycle(subIds: List<String>) {
         val requestedSubId = subIds.singleOrNull().orEmpty()
         if (requestedSubId.isNotBlank()) {
-            activeWorkers.remove(requestedSubId)?.cancel()
+            selectedCycleWorkers.remove(requestedSubId)?.let { worker ->
+                activeWorkers.remove(requestedSubId, worker)
+                worker.cancel()
+            }
         }
         if (requestedSubId.isBlank() || selectedCycleSubId == requestedSubId) {
             selectedCycleJob?.cancel()
@@ -357,18 +369,28 @@ class SubscriptionUpdateService : Service() {
                         // Complete the waiter explicitly because a cancelled worker emits no Finish event.
                         worker.cancel()
                         activeWorkers.remove(subId, worker)
+                        selectedCycleWorkers.remove(subId, worker)
                         deferred.complete(Unit)
                     } else {
                         handleWorkerEvent(event, sub.subscription.remarks) {
                             activeWorkers.remove(subId, worker)
+                            selectedCycleWorkers.remove(subId, worker)
                             deferred.complete(Unit)
                         }
                     }
                 }
             )
             activeWorkers[subId] = worker
-            worker.start()
-            deferred.await()
+            if (selectedOnly) selectedCycleWorkers[subId] = worker
+            try {
+                currentCoroutineContext().ensureActive()
+                worker.start()
+                deferred.await()
+            } finally {
+                activeWorkers.remove(subId, worker)
+                selectedCycleWorkers.remove(subId, worker)
+                if (!currentCoroutineContext().isActive) worker.cancel()
+            }
             LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: test phase finished for ${sub.subscription.remarks}")
         }
     }
