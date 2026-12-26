@@ -132,8 +132,10 @@ class SubscriptionUpdateService : Service() {
                 "",
                 requestId
             )
-            NotificationHelper.stopForeground(this)
-            stopSelf()
+            if (runningTasks.get() == 0 && activeWorkers.isEmpty()) {
+                NotificationHelper.stopForeground(this)
+                stopSelf()
+            }
             return
         }
 
