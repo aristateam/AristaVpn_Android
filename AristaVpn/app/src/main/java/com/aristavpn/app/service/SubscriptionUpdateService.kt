@@ -142,10 +142,15 @@ class SubscriptionUpdateService : Service() {
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService starting update task for ${targetSubIds.size} subscriptions")
 
         if (message.selectedOnly) {
-            // A new selected-cycle request supersedes only the previous selected-cycle batch.
+            val requestedCycleSubId = targetSubIds.singleOrNull().orEmpty()
+            if (selectedCycleSubId == requestedCycleSubId && selectedCycleJob?.isActive == true) {
+                LogUtil.i(AppConfig.TAG, "Skipping overlapping 15-minute cycle for $requestedCycleSubId")
+                return
+            }
+            // A request for a different selected subscription supersedes the previous cycle.
             selectedCycleJob?.cancel()
             targetSubIds.forEach { subId -> activeWorkers.remove(subId)?.cancel() }
-            selectedCycleSubId = targetSubIds.singleOrNull().orEmpty()
+            selectedCycleSubId = requestedCycleSubId
         }
 
         runningTasks.incrementAndGet()
