@@ -1,6 +1,9 @@
 name: Build APK
 
 on:
+  push:
+    branches:
+      - fix/independent-best-node-selection
   workflow_dispatch:
     inputs:
       release_tag:
