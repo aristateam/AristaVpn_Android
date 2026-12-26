@@ -222,7 +222,7 @@ object SubscriptionUpdater {
         if (subId.isBlank() || currentlySelectedId != subId ||
             subscription == null || !subscription.enabled || subscription.url.isBlank()
         ) {
-            disableSelectedCycle(context)
+            stopSelectedCycle(context)
             LogUtil.w(AppConfig.TAG, "Selected subscription cycle not started: invalid or stale subscription $subId")
             return
         }
