@@ -7,6 +7,7 @@ import android.os.IBinder
 import com.aristavpn.app.AppConfig
 import com.aristavpn.app.R
 import com.aristavpn.app.core.CoreNativeManager
+import com.aristavpn.app.core.CoreServiceManager
 import com.aristavpn.app.dto.RealPingEvent
 import com.aristavpn.app.dto.SubscriptionUpdateMessage
 import com.aristavpn.app.dto.entities.SubscriptionCache
@@ -204,31 +205,64 @@ class SubscriptionUpdateService : Service() {
                 )
                 AristaVpnConfigManager.sortByTestResultsForSub(subId)
             }
+
+            // Select from the results of this completed batch only. The experimental
+            // SelectedCycleTask remains disabled and is not involved in this path.
+            selectBestTestedServerIfCurrentSubscription(subId)
         }
 
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Finished ${subItem.remarks}")
     }
 
     private fun reconnectToBestTestedServer(subId: String) {
+        selectBestTestedServerIfCurrentSubscription(subId)
+    }
+
+    /**
+     * Applies the fastest successful Real Delay result for the currently selected subscription.
+     * This is deliberately independent of the disabled experimental SelectedCycleTask.
+     */
+    private fun selectBestTestedServerIfCurrentSubscription(subId: String) {
         val currentlySelectedId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
-        if (!SubscriptionUpdater.isSelectedCycleEnabled() ||
-            SubscriptionUpdater.selectedCycleSubscriptionId() != subId ||
-            currentlySelectedId != subId ||
+        if (currentlySelectedId != subId ||
             !MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)
-        ) return
+        ) {
+            LogUtil.i(AppConfig.TAG, "Skipping best-node selection: $subId is no longer selected")
+            return
+        }
 
         val bestGuid = MmkvManager.decodeServerList(subId).mapNotNull { guid ->
-            val profile = MmkvManager.decodeServerConfig(guid) ?: return@mapNotNull null
+            if (MmkvManager.decodeServerConfig(guid) == null) return@mapNotNull null
             val delayMillis = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
             if (delayMillis > 0L) guid to delayMillis else null
-        }.minByOrNull { it.second }?.first ?: return
+        }.minByOrNull { it.second }?.first
 
-        if (MmkvManager.getSelectServer() == bestGuid) return
+        if (bestGuid == null) {
+            LogUtil.w(AppConfig.TAG, "No successful Real Delay result available for $subId; keeping current server")
+            return
+        }
+
+        val currentGuid = MmkvManager.getSelectServer()
+        if (currentGuid == bestGuid) {
+            LogUtil.i(AppConfig.TAG, "Current server is already the fastest tested server for $subId")
+            return
+        }
+
+        // Re-check selection immediately before applying, because the user may have switched
+        // subscriptions while the test batch was running.
+        if (MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() != subId) {
+            LogUtil.i(AppConfig.TAG, "Skipping stale best-node result for $subId")
+            return
+        }
 
         MmkvManager.setSelectServer(bestGuid)
-        LogUtil.i(AppConfig.TAG, "Subscription cycle selected a faster server for $subId: $bestGuid")
-        MessageHelper.sendMsg2Service(this, AppConfig.MSG_STATE_RESTART, "")
+        LogUtil.i(AppConfig.TAG, "Selected fastest tested server for $subId: $bestGuid")
+
+        // Do not start or wake a stopped VPN service. Restart only an already-running core.
+        if (CoreServiceManager.isRunning()) {
+            MessageHelper.sendMsg2Service(this, AppConfig.MSG_STATE_RESTART, "")
+        }
     }
 
     private suspend fun testSubscriptionServers(sub: SubscriptionCache) {
