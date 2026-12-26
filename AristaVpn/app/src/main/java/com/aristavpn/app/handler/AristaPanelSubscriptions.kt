@@ -49,9 +49,7 @@ internal object AristaPanelSubscriptions {
 
             removedPortSubscriptionIds.forEach { subscriptionId ->
                 SubscriptionUpdater.cancelOne(context, subscriptionId)
-                if (MmkvManager.decodeSubscription(subscriptionId) != null) {
-                    MmkvManager.removeSubscription(subscriptionId)
-                }
+                MmkvManager.removeSubscription(subscriptionId)
             }
 
             if (selectedSubscriptionId in removedPortSubscriptionIds) {
