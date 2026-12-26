@@ -50,6 +50,10 @@ object SubscriptionUpdater {
                 ExistingPeriodicWorkPolicy.KEEP
             }
 
+        // Cancel any experimental 15-minute work left by older app versions.
+        RemoteWorkManager.getInstance(context)
+            .cancelUniqueWork("selected_subscription_update_cycle")
+
         MmkvManager.decodeSubscriptions().forEach { sub ->
             scheduleOne(
                 context = context,
