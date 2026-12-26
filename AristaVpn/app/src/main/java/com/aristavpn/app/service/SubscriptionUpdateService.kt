@@ -286,8 +286,10 @@ class SubscriptionUpdateService : Service() {
                 AristaVpnConfigManager.sortByTestResultsForSub(subId)
             }
 
-            // Apply the best result only if this subscription is still the active selection.
-            selectBestTestedServerIfCurrentSubscription(subId)
+            // Automatic best-node switching belongs only to the explicit 15-minute Start cycle.
+            if (selectedOnly) {
+                selectBestTestedServerIfCurrentSubscription(subId)
+            }
         }
 
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Finished ${subItem.remarks}")
@@ -304,7 +306,9 @@ class SubscriptionUpdateService : Service() {
     private fun selectBestTestedServerIfCurrentSubscription(subId: String) {
         val currentlySelectedId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
-        if (currentlySelectedId != subId ||
+        if (!SubscriptionUpdater.isSelectedCycleEnabled() ||
+            SubscriptionUpdater.selectedCycleSubscriptionId() != subId ||
+            currentlySelectedId != subId ||
             !MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)
         ) {
             LogUtil.i(AppConfig.TAG, "Skipping best-node selection: $subId is no longer selected")
