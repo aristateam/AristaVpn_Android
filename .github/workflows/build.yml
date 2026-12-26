@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/independent-best-node-selection
+      - test/latest-subscription-url-migration
   workflow_dispatch:
     inputs:
       release_tag:
