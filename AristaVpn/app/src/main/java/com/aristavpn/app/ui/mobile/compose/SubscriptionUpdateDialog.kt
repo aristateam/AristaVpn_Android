@@ -89,6 +89,8 @@ private fun CompactSettingsSwitchItem(
 fun SubscriptionUpdateDialog(
     updateViewModel: SubscriptionUpdateViewModel = viewModel(),
     selectedGroupId: String,
+    isCycleRunning: Boolean,
+    onToggleCycle: () -> Unit,
     onLoadingStateChanged: ((Boolean) -> Unit)? = null,
     onUpdated: () -> Unit = {},
     onDismiss: () -> Unit
@@ -145,6 +147,12 @@ fun SubscriptionUpdateDialog(
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                 }
+                Text(
+                    text = stringResource(R.string.subscription_cycle_interval),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                )
 
                 CompactSettingsSwitchItem(
                     title = stringResource(R.string.title_sub_update),
@@ -182,16 +190,12 @@ fun SubscriptionUpdateDialog(
                         MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
                         MmkvManager.encodeSettings(AppConfig.PREF_AUTO_SORT_AFTER_TEST, autoSortAfterTest)
                         if (selectedSubscription != null) {
-                            updateViewModel.updateSubscriptionsMore(
-                                subIds = listOf(selectedGroupId),
-                                selectedOnly = true,
-                                onUpdated = onUpdated
-                            )
+                            onToggleCycle()
                         }
                     },
                     enabled = selectedSubscription != null
                 ) {
-                    Text(text = stringResource(R.string.subscription_cycle_update_now))
+                    Text(text = stringResource(if (isCycleRunning) R.string.subscription_cycle_stop else R.string.subscription_cycle_start))
                 }
             }
         },
