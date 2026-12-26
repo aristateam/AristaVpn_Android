@@ -6,6 +6,7 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.aristavpn.app.AppConfig.ARISTA_PACKAGE
 import com.aristavpn.app.handler.AppLocaleManager
+import com.aristavpn.app.handler.AristaPanelSubscriptions
 import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.SettingsManager
 import com.aristavpn.app.handler.SubscriptionUpdater
@@ -43,8 +44,8 @@ class AristaVpnApplication : Application() {
         // Initialize WorkManager with the custom configuration
         WorkManager.initialize(this, workManagerConfiguration)
 
-        // Ensure critical preference defaults are present in MMKV early
         SettingsManager.initApp(this)
+        AristaPanelSubscriptions.ensureInstalled(this)
         SubscriptionUpdater.sync(this)
         SubscriptionUpdater.disableSelectedCycle(this)
 
