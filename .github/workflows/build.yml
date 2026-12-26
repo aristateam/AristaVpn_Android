@@ -3,6 +3,7 @@ name: Build APK
 on:
   push:
     branches:
+      - main
       - fix/independent-best-node-selection
   workflow_dispatch:
     inputs:
@@ -150,7 +151,7 @@ jobs:
   sign-and-release:
     needs: build
     runs-on: ubuntu-26.04
-    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v1.0.1]')) || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
     permissions:
       contents: write
 
@@ -170,11 +171,11 @@ jobs:
         uses: svenstaro/upload-release-action@v2
         with:
           file: release-files/*.apk
-          tag: ${{ inputs.release_tag }}
+          tag: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && inputs.release_tag || 'v1.0.1' }}
           file_glob: true
-          release_name: AristaVpn 1.0.0 — First Official Release
+          release_name: AristaVpn 1.0.1
           body: |
-            First official release of AristaVpn.
+            AristaVpn 1.0.1 release.
 
             Android VPN client for AristaPanel subscriptions, powered by Xray.
           prerelease: false
