@@ -566,4 +566,6 @@
     <string name="action_more">আরও</string>
     <string name="action_clear">সাফ করুন</string>
     <string name="connection_connected_tv">সংযুক্ত</string>
+    <string name="preset_options_count">%1$dটি বিকল্প</string>
+    <string name="preset_options_scroll_hint">আরও বিকল্প দেখতে তালিকাটি উপরে বা নিচে সোয়াইপ করুন</string>
 </resources>
