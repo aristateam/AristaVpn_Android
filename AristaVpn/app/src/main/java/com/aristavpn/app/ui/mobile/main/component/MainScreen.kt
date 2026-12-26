@@ -2,6 +2,7 @@ package com.aristavpn.app.ui.mobile.main.component
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,6 +54,7 @@ import com.aristavpn.app.dto.entities.ProfileItem
 import com.aristavpn.app.ui.mobile.compose.LocalDarkTheme
 import com.aristavpn.app.ui.mobile.compose.QRCodeDialog
 import com.aristavpn.app.ui.mobile.compose.SubscriptionUpdateDialog
+import com.aristavpn.app.ui.mobile.compose.colorConfigType
 import com.aristavpn.app.ui.mobile.main.MainAction
 import com.aristavpn.app.vm.MainViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -223,19 +225,35 @@ fun MainScreen(
                                     .fillMaxWidth()
                                     .weight(1f)
                             ) {
-                            androidx.compose.runtime.CompositionLocalProvider(
-                                LocalLayoutDirection provides appLayoutDirection
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.35f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, colorConfigType, RoundedCornerShape(10.dp))
+                                    .padding(5.dp)
                             ) {
-                                SubscriptionAccordion(
-                                    groups = groups,
-                                    selectedGroupId = uiState.selectedGroupId,
-                                    mainViewModel = mainViewModel,
-                                    onSelect = { onAction(MainAction.SelectGroup(it)) },
-                                    modifier = Modifier.weight(0.35f)
-                                )
+                                androidx.compose.runtime.CompositionLocalProvider(
+                                    LocalLayoutDirection provides appLayoutDirection
+                                ) {
+                                    SubscriptionAccordion(
+                                        groups = groups,
+                                        selectedGroupId = uiState.selectedGroupId,
+                                        mainViewModel = mainViewModel,
+                                        onSelect = { onAction(MainAction.SelectGroup(it)) },
+                                        modifier = Modifier.weight(1f).fillMaxWidth()
+                                    )
+                                }
                             }
                             Spacer(Modifier.weight(0.05f))
-                            Box(Modifier.weight(0.60f)) {
+                            Box(
+                                Modifier
+                                    .weight(0.60f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, colorConfigType, RoundedCornerShape(10.dp))
+                                    .padding(4.dp)
+                            ) {
                                 androidx.compose.runtime.CompositionLocalProvider(
                                     LocalLayoutDirection provides appLayoutDirection
                                 ) {
@@ -325,3 +343,4 @@ private fun AristaSectionHeader(
         )
     }
 }
+

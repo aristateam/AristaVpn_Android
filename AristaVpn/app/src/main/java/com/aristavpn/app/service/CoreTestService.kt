@@ -22,6 +22,20 @@ import com.aristavpn.app.helper.NotificationHelper
 import com.aristavpn.app.util.LogUtil
 import java.util.concurrent.ConcurrentHashMap
 
+internal fun resolveRealPingTestGuids(
+    subscriptionId: String,
+    requestedGuids: List<String>,
+    subscriptionGuids: List<String>,
+): List<String> {
+    if (subscriptionId.isBlank()) return emptyList()
+    val allowedGuids = subscriptionGuids.toHashSet()
+    return if (requestedGuids.isEmpty()) {
+        subscriptionGuids
+    } else {
+        requestedGuids.filter { it in allowedGuids }
+    }
+}
+
 class CoreTestService : Service() {
 
     override fun attachBaseContext(newBase: Context?) {
@@ -112,10 +126,26 @@ class CoreTestService : Service() {
     private fun handleMeasureStart(message: TestServiceMessage, startId: Int, requestId: String) {
         LogUtil.i(AppConfig.TAG, "CoreTestService starting worker   subscription ${message.subscriptionId}")
 
-        val guidsList = when {
-            message.serverGuids.isNotEmpty() -> message.serverGuids
-            message.subscriptionId.isNotEmpty() -> MmkvManager.decodeServerList(message.subscriptionId)
-            else -> MmkvManager.decodeAllServerList()
+        val guidsList = if (message.onlyTcp) {
+            when {
+                message.serverGuids.isNotEmpty() -> message.serverGuids
+                message.subscriptionId.isNotEmpty() -> MmkvManager.decodeServerList(message.subscriptionId)
+                else -> MmkvManager.decodeAllServerList()
+            }
+        } else {
+            val subscriptionGuids = message.subscriptionId
+                .takeIf { it.isNotBlank() }
+                ?.let { MmkvManager.decodeServerList(it) }
+                .orEmpty()
+            resolveRealPingTestGuids(
+                subscriptionId = message.subscriptionId,
+                requestedGuids = message.serverGuids,
+                subscriptionGuids = subscriptionGuids
+            ).also {
+                if (message.subscriptionId.isBlank()) {
+                    LogUtil.w(AppConfig.TAG, "Rejecting unscoped real-delay test request")
+                }
+            }
         }
 
         if (guidsList.isNotEmpty()) {
