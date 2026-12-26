@@ -91,8 +91,6 @@ fun SubscriptionUpdateDialog(
     selectedGroupId: String,
     isCycleRunning: Boolean,
     onToggleCycle: () -> Unit,
-    onLoadingStateChanged: ((Boolean) -> Unit)? = null,
-    onUpdated: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var updateSubscription by rememberMmkvBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, true)
