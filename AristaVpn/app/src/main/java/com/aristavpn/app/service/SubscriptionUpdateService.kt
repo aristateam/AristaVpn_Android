@@ -56,8 +56,10 @@ class SubscriptionUpdateService : Service() {
     private val runningTasks = AtomicInteger(0)
 
     // manage active batch workers so each batch is independent and cancellable
-    private val activeWorkers = Collections.synchronizedList(mutableListOf<RealPingWorkerService>())
+    private val activeWorkers = ConcurrentHashMap<String, RealPingWorkerService>()
     private val subscriptionMutexes = ConcurrentHashMap<String, Mutex>()
+    @Volatile private var selectedCycleJob: Job? = null
+    @Volatile private var selectedCycleSubId: String = ""
 
     private val updateSemaphore = Semaphore(2)
 
@@ -70,9 +72,10 @@ class SubscriptionUpdateService : Service() {
 
     override fun onDestroy() {
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService is being destroyed")
-        val snapshot = ArrayList(activeWorkers)
+        val snapshot = activeWorkers.values.toList()
         snapshot.forEach { it.cancel() }
         activeWorkers.clear()
+        selectedCycleJob?.cancel()
         serviceJob.cancel()
         NotificationHelper.stopForeground(this)
         NotificationHelper.cancel(NotificationChannelType.SUBSCRIPTION_UPDATE, this)
@@ -98,6 +101,9 @@ class SubscriptionUpdateService : Service() {
             AppConfig.MSG_SUB_UPDATE_CANCEL -> {
                 NotificationHelper.stopForeground(this)
                 stopSelf(startId)
+            }
+            AppConfig.MSG_SUB_UPDATE_CANCEL_SELECTED_CYCLE -> {
+                cancelSelectedCycle(message.subIds)
             }
 
             else -> {
@@ -134,8 +140,15 @@ class SubscriptionUpdateService : Service() {
 
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService starting update task for ${targetSubIds.size} subscriptions")
 
+        if (message.selectedOnly) {
+            // A new selected-cycle request supersedes only the previous selected-cycle batch.
+            selectedCycleJob?.cancel()
+            targetSubIds.forEach { subId -> activeWorkers.remove(subId)?.cancel() }
+            selectedCycleSubId = targetSubIds.singleOrNull().orEmpty()
+        }
+
         runningTasks.incrementAndGet()
-        serviceScope.launch {
+        val task = serviceScope.launch {
             try {
                 updateSemaphore.withPermit {
                     targetSubIds.forEach { subId ->
@@ -162,6 +175,31 @@ class SubscriptionUpdateService : Service() {
                     stopSelf()
                 }
             }
+        }
+        if (message.selectedOnly) {
+            selectedCycleJob = task
+            task.invokeOnCompletion {
+                if (selectedCycleJob === task) {
+                    selectedCycleJob = null
+                    selectedCycleSubId = ""
+                }
+            }
+        }
+    }
+
+    private fun cancelSelectedCycle(subIds: List<String>) {
+        val requestedSubId = subIds.singleOrNull().orEmpty()
+        if (requestedSubId.isNotBlank()) {
+            activeWorkers.remove(requestedSubId)?.cancel()
+        }
+        if (requestedSubId.isBlank() || selectedCycleSubId == requestedSubId) {
+            selectedCycleJob?.cancel()
+            selectedCycleJob = null
+            selectedCycleSubId = ""
+        }
+        if (runningTasks.get() == 0 && activeWorkers.isEmpty()) {
+            NotificationHelper.stopForeground(this)
+            stopSelf()
         }
     }
 
@@ -298,6 +336,8 @@ class SubscriptionUpdateService : Service() {
 
         val guids = MmkvManager.decodeServerList(subId)
         if (guids.isNotEmpty()) {
+            // Never allow a previous batch's successful delay to influence this batch's winner.
+            MmkvManager.clearAllTestDelayResults(guids)
             val deferred = CompletableDeferred<Unit>()
             lateinit var worker: RealPingWorkerService
             worker = RealPingWorkerService(
@@ -310,17 +350,17 @@ class SubscriptionUpdateService : Service() {
                         // Cancel the old batch as soon as its next result/progress event arrives.
                         // Complete the waiter explicitly because a cancelled worker emits no Finish event.
                         worker.cancel()
-                        activeWorkers.remove(worker)
+                        activeWorkers.remove(subId, worker)
                         deferred.complete(Unit)
                     } else {
                         handleWorkerEvent(event, sub.subscription.remarks) {
-                            activeWorkers.remove(worker)
+                            activeWorkers.remove(subId, worker)
                             deferred.complete(Unit)
                         }
                     }
                 }
             )
-            activeWorkers.add(worker)
+            activeWorkers[subId] = worker
             worker.start()
             deferred.await()
             LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: test phase finished for ${sub.subscription.remarks}")
