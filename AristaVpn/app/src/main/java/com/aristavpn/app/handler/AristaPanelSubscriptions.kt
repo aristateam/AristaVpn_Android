@@ -8,6 +8,7 @@ internal object AristaPanelSubscriptions {
     private const val UPDATE_INTERVAL_MINUTES = 30L
     private const val INSTALLED_KEY = "aristapanel_subscription_catalog_v1_installed"
     private const val PORT_SUBSCRIPTIONS_REMOVED_KEY = "aristapanel_port_subscriptions_removed_v1"
+    private const val ALL_PROTOCOL_SUBSCRIPTIONS_REMOVED_KEY = "aristapanel_all_protocol_subscriptions_removed_v1"
     private const val ANONYMOUS_SUBSCRIPTION_INSTALLED_KEY = "anonymous_subscription_v1_installed"
 
     private data class SeedSubscription(
@@ -22,13 +23,11 @@ internal object AristaPanelSubscriptions {
         SeedSubscription("aristapanel_telegram_ss", "Telegram Shadowsocks", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/telegram/ss.txt"),
         SeedSubscription("aristapanel_telegram_trojan", "Telegram Trojan", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/telegram/trojan.txt"),
         SeedSubscription("aristapanel_telegram_hysteria2", "Telegram Hysteria2", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/telegram/hysteria2.txt"),
-        SeedSubscription("aristapanel_telegram_all", "Telegram All Protocols", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/telegram/ALL/ALL.txt"),
         SeedSubscription("aristapanel_github_vless", "GitHub VLESS", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/github/vless.txt"),
         SeedSubscription("aristapanel_github_vmess", "GitHub VMess", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/github/vmess.txt"),
         SeedSubscription("aristapanel_github_ss", "GitHub Shadowsocks", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/github/ss.txt"),
         SeedSubscription("aristapanel_github_trojan", "GitHub Trojan", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/github/trojan.txt"),
         SeedSubscription("aristapanel_github_hysteria2", "GitHub Hysteria2", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/github/hysteria2.txt"),
-        SeedSubscription("aristapanel_github_all", "GitHub All Protocols", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/github/ALL/ALL.txt"),
     )
 
     private val removedPortSubscriptionIds = buildList {
@@ -58,6 +57,26 @@ internal object AristaPanelSubscriptions {
             }
 
             MmkvManager.encodeSettings(PORT_SUBSCRIPTIONS_REMOVED_KEY, true)
+        }
+
+        if (!MmkvManager.decodeSettingsBool(ALL_PROTOCOL_SUBSCRIPTIONS_REMOVED_KEY, false)) {
+            val allProtocolSubscriptionIds = listOf(
+                "aristapanel_telegram_all",
+                "aristapanel_github_all",
+            )
+            val selectedSubscriptionId =
+                MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+
+            allProtocolSubscriptionIds.forEach { subscriptionId ->
+                SubscriptionUpdater.cancelOne(context, subscriptionId)
+                MmkvManager.removeSubscription(subscriptionId)
+            }
+
+            if (selectedSubscriptionId in allProtocolSubscriptionIds) {
+                MmkvManager.encodeSettings(AppConfig.CACHE_SUBSCRIPTION_ID, "")
+            }
+
+            MmkvManager.encodeSettings(ALL_PROTOCOL_SUBSCRIPTIONS_REMOVED_KEY, true)
         }
 
         if (!MmkvManager.decodeSettingsBool(ANONYMOUS_SUBSCRIPTION_INSTALLED_KEY, false)) {
