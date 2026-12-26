@@ -235,6 +235,7 @@ object SubscriptionUpdater {
         // The selected cycle owns this subscription's periodic work while it is active.
         cancelOne(context, subId)
         scheduleSelectedCycle(context, subId)
+        sync(context)
 
         MessageHelper.sendMsg2SubscriptionService(
             context,
@@ -293,6 +294,7 @@ object SubscriptionUpdater {
             context,
             SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_CANCEL, false)
         )
+        sync(context)
         LogUtil.i(AppConfig.TAG, "Selected subscription cycle stopped")
     }
 
