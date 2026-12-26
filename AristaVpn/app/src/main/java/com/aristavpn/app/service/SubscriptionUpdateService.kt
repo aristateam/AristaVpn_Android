@@ -14,8 +14,8 @@ import com.aristavpn.app.enums.NotificationChannelType
 import com.aristavpn.app.extension.serializable
 import com.aristavpn.app.handler.AristaVpnConfigManager
 import com.aristavpn.app.handler.AppLocaleManager
+import com.aristavpn.app.handler.BestNodeSelector
 import com.aristavpn.app.handler.MmkvManager
-import com.aristavpn.app.handler.SubscriptionUpdater
 import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.helper.NotificationHelper
 import com.aristavpn.app.util.LogUtil
@@ -54,7 +54,6 @@ class SubscriptionUpdateService : Service() {
 
     private val runningTasks = AtomicInteger(0)
 
-    // manage active batch workers so each batch is independent and cancellable
     private val activeWorkers = Collections.synchronizedList(mutableListOf<RealPingWorkerService>())
     private val subscriptionMutexes = ConcurrentHashMap<String, Mutex>()
 
@@ -140,9 +139,9 @@ class SubscriptionUpdateService : Service() {
                     targetSubIds.forEach { subId ->
                         val subscriptionMutex = subscriptionMutexes.computeIfAbsent(subId) { Mutex() }
                         subscriptionMutex.withLock {
-                            updateSingle(subId, message.forcedUpdate)
-                            if (message.reconnectIfRunning) {
-                                reconnectToBestTestedServer(subId)
+                            val tested = updateSingle(subId, message.forcedUpdate)
+                            if (tested) {
+                                BestNodeSelector.selectAndApply(this@SubscriptionUpdateService, subId)
                             }
                         }
                     }
@@ -164,10 +163,10 @@ class SubscriptionUpdateService : Service() {
         }
     }
 
-    private suspend fun updateSingle(subId: String, forcedUpdate: Boolean) {
-        val subItem = MmkvManager.decodeSubscription(subId) ?: return
+    private suspend fun updateSingle(subId: String, forcedUpdate: Boolean): Boolean {
+        val subItem = MmkvManager.decodeSubscription(subId) ?: return false
         if (!subItem.enabled || subItem.url.isEmpty()) {
-            return
+            return false
         }
 
         val sub = SubscriptionCache(subId, subItem)
@@ -183,7 +182,9 @@ class SubscriptionUpdateService : Service() {
             AristaVpnConfigManager.updateConfigViaSub(sub)
         }
 
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)) {
+        val autoTestEnabled =
+            MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)
+        if (autoTestEnabled) {
             testSubscriptionServers(sub)
 
             if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
@@ -207,28 +208,7 @@ class SubscriptionUpdateService : Service() {
         }
 
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Finished ${subItem.remarks}")
-    }
-
-    private fun reconnectToBestTestedServer(subId: String) {
-        val currentlySelectedId =
-            MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
-        if (!SubscriptionUpdater.isSelectedCycleEnabled() ||
-            SubscriptionUpdater.selectedCycleSubscriptionId() != subId ||
-            currentlySelectedId != subId ||
-            !MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)
-        ) return
-
-        val bestGuid = MmkvManager.decodeServerList(subId).mapNotNull { guid ->
-            val profile = MmkvManager.decodeServerConfig(guid) ?: return@mapNotNull null
-            val delayMillis = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
-            if (delayMillis > 0L) guid to delayMillis else null
-        }.minByOrNull { it.second }?.first ?: return
-
-        if (MmkvManager.getSelectServer() == bestGuid) return
-
-        MmkvManager.setSelectServer(bestGuid)
-        LogUtil.i(AppConfig.TAG, "Subscription cycle selected a faster server for $subId: $bestGuid")
-        MessageHelper.sendMsg2Service(this, AppConfig.MSG_STATE_RESTART, "")
+        return autoTestEnabled
     }
 
     private suspend fun testSubscriptionServers(sub: SubscriptionCache) {
@@ -242,6 +222,7 @@ class SubscriptionUpdateService : Service() {
 
         val guids = MmkvManager.decodeServerList(subId)
         if (guids.isNotEmpty()) {
+            MmkvManager.clearAllTestDelayResults(guids)
             val deferred = CompletableDeferred<Unit>()
             lateinit var worker: RealPingWorkerService
             worker = RealPingWorkerService(
