@@ -1,16 +1,13 @@
 package com.aristavpn.app.handler
 
+import android.content.Context
+import com.aristavpn.app.AppConfig
 import com.aristavpn.app.dto.entities.SubscriptionItem
 
-/**
- * Built-in AristaPanel subscription catalog.
- *
- * Stable IDs and a one-time installation marker preserve existing user edits and custom
- * subscriptions without re-adding catalog entries that a user later removes.
- */
 internal object AristaPanelSubscriptions {
     private const val UPDATE_INTERVAL_MINUTES = 30L
     private const val INSTALLED_KEY = "aristapanel_subscription_catalog_v1_installed"
+    private const val PORT_SUBSCRIPTIONS_REMOVED_KEY = "aristapanel_port_subscriptions_removed_v1"
 
     private data class SeedSubscription(
         val id: String,
@@ -31,37 +28,39 @@ internal object AristaPanelSubscriptions {
         SeedSubscription("aristapanel_github_trojan", "GitHub Trojan", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/github/trojan/ALL.txt"),
         SeedSubscription("aristapanel_github_hysteria2", "GitHub Hysteria2", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/github/hysteria2/ALL.txt"),
         SeedSubscription("aristapanel_github_all", "GitHub All Protocols", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/github/ALL/ALL.txt"),
-        SeedSubscription("aristapanel_telegram_80", "Telegram Port 80", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/telegram/port_80.txt"),
-        SeedSubscription("aristapanel_telegram_443", "Telegram Port 443", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/telegram/port_443.txt"),
-        SeedSubscription("aristapanel_telegram_8080", "Telegram Port 8080", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/telegram/port_8080.txt"),
-        SeedSubscription("aristapanel_telegram_8443", "Telegram Port 8443", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/telegram/port_8443.txt"),
-        SeedSubscription("aristapanel_telegram_8880", "Telegram Port 8880", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/telegram/port_8880.txt"),
-        SeedSubscription("aristapanel_telegram_2052", "Telegram Port 2052", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/telegram/port_2052.txt"),
-        SeedSubscription("aristapanel_telegram_2053", "Telegram Port 2053", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/telegram/port_2053.txt"),
-        SeedSubscription("aristapanel_telegram_2083", "Telegram Port 2083", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/telegram/port_2083.txt"),
-        SeedSubscription("aristapanel_telegram_2086", "Telegram Port 2086", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/telegram/port_2086.txt"),
-        SeedSubscription("aristapanel_telegram_2087", "Telegram Port 2087", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/telegram/port_2087.txt"),
-        SeedSubscription("aristapanel_telegram_2095", "Telegram Port 2095", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/telegram/port_2095.txt"),
-        SeedSubscription("aristapanel_telegram_2096", "Telegram Port 2096", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/telegram/port_2096.txt"),
-        SeedSubscription("aristapanel_telegram_9443", "Telegram Port 9443", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/telegram/port_9443.txt"),
-        SeedSubscription("aristapanel_telegram_otherports", "Telegram Other Ports", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/telegram/other_ports.txt"),
-        SeedSubscription("aristapanel_github_80", "GitHub Port 80", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/github/port_80.txt"),
-        SeedSubscription("aristapanel_github_443", "GitHub Port 443", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/github/port_443.txt"),
-        SeedSubscription("aristapanel_github_8080", "GitHub Port 8080", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/github/port_8080.txt"),
-        SeedSubscription("aristapanel_github_8443", "GitHub Port 8443", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/github/port_8443.txt"),
-        SeedSubscription("aristapanel_github_8880", "GitHub Port 8880", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/github/port_8880.txt"),
-        SeedSubscription("aristapanel_github_2052", "GitHub Port 2052", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/github/port_2052.txt"),
-        SeedSubscription("aristapanel_github_2053", "GitHub Port 2053", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/github/port_2053.txt"),
-        SeedSubscription("aristapanel_github_2083", "GitHub Port 2083", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/github/port_2083.txt"),
-        SeedSubscription("aristapanel_github_2086", "GitHub Port 2086", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/github/port_2086.txt"),
-        SeedSubscription("aristapanel_github_2087", "GitHub Port 2087", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/github/port_2087.txt"),
-        SeedSubscription("aristapanel_github_2095", "GitHub Port 2095", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/github/port_2095.txt"),
-        SeedSubscription("aristapanel_github_2096", "GitHub Port 2096", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/github/port_2096.txt"),
-        SeedSubscription("aristapanel_github_9443", "GitHub Port 9443", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/github/port_9443.txt"),
-        SeedSubscription("aristapanel_github_otherports", "GitHub Other Ports", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/port.txt/github/other_ports.txt"),
     )
 
-    fun ensureInstalled() {
+    private val removedPortSubscriptionIds = buildList {
+        val ports = listOf(
+            "80", "443", "8080", "8443", "8880", "2052", "2053",
+            "2083", "2086", "2087", "2095", "2096", "9443", "otherports"
+        )
+        listOf("telegram", "github").forEach { source ->
+            ports.forEach { port ->
+                add("aristapanel_${source}_${port}")
+            }
+        }
+    }
+
+    fun ensureInstalled(context: Context) {
+        if (!MmkvManager.decodeSettingsBool(PORT_SUBSCRIPTIONS_REMOVED_KEY, false)) {
+            val selectedSubscriptionId =
+                MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+
+            removedPortSubscriptionIds.forEach { subscriptionId ->
+                SubscriptionUpdater.cancelOne(context, subscriptionId)
+                if (MmkvManager.decodeSubscription(subscriptionId) != null) {
+                    MmkvManager.removeSubscription(subscriptionId)
+                }
+            }
+
+            if (selectedSubscriptionId in removedPortSubscriptionIds) {
+                MmkvManager.encodeSettings(AppConfig.CACHE_SUBSCRIPTION_ID, "")
+            }
+
+            MmkvManager.encodeSettings(PORT_SUBSCRIPTIONS_REMOVED_KEY, true)
+        }
+
         if (MmkvManager.decodeSettingsBool(INSTALLED_KEY, false)) return
 
         catalog.forEach { seed ->
