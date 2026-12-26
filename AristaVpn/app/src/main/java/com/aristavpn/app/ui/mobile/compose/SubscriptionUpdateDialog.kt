@@ -185,6 +185,13 @@ fun SubscriptionUpdateDialog(
                 TextButton(
                     colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
                     onClick = {
+                        if (!isCycleRunning) {
+                            // Start always applies the agreed cycle profile.
+                            updateSubscription = true
+                            autoTestAfterUpdateSubscription = true
+                            autoRemoveInvalidAfterTest = false
+                            autoSortAfterTest = true
+                        }
                         MmkvManager.encodeSettings(AppConfig.PREF_UPDATE_SUBSCRIPTION, updateSubscription)
                         MmkvManager.encodeSettings(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, autoTestAfterUpdateSubscription)
                         MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
