@@ -101,13 +101,13 @@ class SubscriptionUpdateService : Service() {
         }
 
         when (message.key) {
-            AppConfig.MSG_SUB_UPDATE_START -> handleUpdateStart(message, requestId)
+            AppConfig.MSG_SUB_UPDATE_START -> handleUpdateStart(message, requestId, startId)
             AppConfig.MSG_SUB_UPDATE_CANCEL -> {
                 NotificationHelper.stopForeground(this)
                 stopSelf(startId)
             }
             AppConfig.MSG_SUB_UPDATE_CANCEL_SELECTED_CYCLE -> {
-                cancelSelectedCycle(message.subIds)
+                cancelSelectedCycle(message.subIds, startId)
             }
 
             else -> {
@@ -118,7 +118,7 @@ class SubscriptionUpdateService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun handleUpdateStart(message: SubscriptionUpdateMessage, requestId: String?) {
+    private fun handleUpdateStart(message: SubscriptionUpdateMessage, requestId: String?, startId: Int) {
         val currentlySelectedId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
         val targetSubIds = resolveSubscriptionUpdateTargets(
@@ -139,7 +139,7 @@ class SubscriptionUpdateService : Service() {
             )
             if (runningTasks.get() == 0 && activeWorkers.isEmpty()) {
                 NotificationHelper.stopForeground(this)
-                stopSelf()
+                stopSelf(startId)
             }
             return
         }
@@ -188,7 +188,7 @@ class SubscriptionUpdateService : Service() {
                 )
                 if (runningTasks.decrementAndGet() == 0 && activeWorkers.isEmpty()) {
                     NotificationHelper.stopForeground(this@SubscriptionUpdateService)
-                    stopSelf()
+                    stopSelf(startId)
                 }
             }
         }
@@ -203,7 +203,7 @@ class SubscriptionUpdateService : Service() {
         }
     }
 
-    private fun cancelSelectedCycle(subIds: List<String>) {
+    private fun cancelSelectedCycle(subIds: List<String>, startId: Int) {
         val requestedSubId = subIds.singleOrNull().orEmpty()
         if (requestedSubId.isNotBlank()) {
             selectedCycleWorkers.remove(requestedSubId)?.let { worker ->
@@ -218,7 +218,7 @@ class SubscriptionUpdateService : Service() {
         }
         if (runningTasks.get() == 0 && activeWorkers.isEmpty()) {
             NotificationHelper.stopForeground(this)
-            stopSelf()
+            stopSelf(startId)
         }
     }
 
