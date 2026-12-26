@@ -571,4 +571,6 @@
     <string name="subscription_cycle_stop">توقف</string>
     <string name="subscription_cycle_update_now">به‌روزرسانی اکنون</string>
     <string name="subscription_cycle_interval">در زمان فعال بودن، هر ۱۵ دقیقه اجرا می‌شود.</string>
+    <string name="preset_options_count">%1$d گزینه</string>
+    <string name="preset_options_scroll_hint">برای مشاهده گزینه‌های بیشتر، فهرست را به بالا یا پایین بکشید</string>
 </resources>
