@@ -8,6 +8,7 @@ internal object AristaPanelSubscriptions {
     private const val UPDATE_INTERVAL_MINUTES = 30L
     private const val INSTALLED_KEY = "aristapanel_subscription_catalog_v1_installed"
     private const val PORT_SUBSCRIPTIONS_REMOVED_KEY = "aristapanel_port_subscriptions_removed_v1"
+    private const val ANONYMOUS_SUBSCRIPTION_INSTALLED_KEY = "anonymous_subscription_v1_installed"
 
     private data class SeedSubscription(
         val id: String,
@@ -57,6 +58,23 @@ internal object AristaPanelSubscriptions {
             }
 
             MmkvManager.encodeSettings(PORT_SUBSCRIPTIONS_REMOVED_KEY, true)
+        }
+
+        if (!MmkvManager.decodeSettingsBool(ANONYMOUS_SUBSCRIPTION_INSTALLED_KEY, false)) {
+            val subscriptionId = "aristapanel_anonymous"
+            if (MmkvManager.decodeSubscription(subscriptionId) == null) {
+                MmkvManager.encodeSubscription(
+                    subscriptionId,
+                    SubscriptionItem(
+                        remarks = "Anonymous",
+                        url = "https://raw.githubusercontent.com/4n0nymou3/l-link-configuration-toolkit/main/subscription/sub.txt",
+                        enabled = true,
+                        autoUpdate = true,
+                        updateInterval = 30L,
+                    )
+                )
+            }
+            MmkvManager.encodeSettings(ANONYMOUS_SUBSCRIPTION_INSTALLED_KEY, true)
         }
 
         if (MmkvManager.decodeSettingsBool(INSTALLED_KEY, false)) return
