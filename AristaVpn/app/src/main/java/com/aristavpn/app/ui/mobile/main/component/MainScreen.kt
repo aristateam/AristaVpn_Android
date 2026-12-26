@@ -134,6 +134,11 @@ fun MainScreen(
     if (showSubscriptionUpdateDialog) {
         SubscriptionUpdateDialog(
             selectedGroupId = uiState.selectedGroupId,
+            isCycleRunning = uiState.isSubscriptionCycleRunning,
+            onToggleCycle = {
+                mainViewModel.toggleSelectedSubscriptionCycle()
+                showSubscriptionUpdateDialog = false
+            },
             onLoadingStateChanged = { loading -> mainViewModel.setLoading(loading) },
             onUpdated = {
                 onAction(MainAction.RefreshGroups)
