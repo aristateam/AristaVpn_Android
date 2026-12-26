@@ -626,12 +626,16 @@ object MmkvManager {
      * @param subid The subscription ID.
      */
     fun removeSubscription(subid: String) {
+        val serverGuids = decodeServerList(subid)
         subStorage.remove(subid)
         val subsList = decodeSubsList()
         subsList.remove(subid)
         encodeSubsList(subsList)
 
         removeServerViaSubid(subid)
+        if (serverGuids.isNotEmpty()) {
+            serverRawStorage.removeValuesForKeys(serverGuids.toTypedArray())
+        }
     }
 
     /**
