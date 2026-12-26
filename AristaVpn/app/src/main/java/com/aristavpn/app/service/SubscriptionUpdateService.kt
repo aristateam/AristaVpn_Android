@@ -78,6 +78,7 @@ class SubscriptionUpdateService : Service() {
         val snapshot = activeWorkers.values.toList()
         snapshot.forEach { it.cancel() }
         activeWorkers.clear()
+        selectedCycleWorkers.clear()
         selectedCycleJob?.cancel()
         serviceJob.cancel()
         NotificationHelper.stopForeground(this)
