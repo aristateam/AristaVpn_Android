@@ -17,17 +17,17 @@ internal object AristaPanelSubscriptions {
     )
 
     private val catalog = listOf(
-        SeedSubscription("aristapanel_telegram_vless", "Telegram VLESS", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/telegram/vless/ALL.txt"),
-        SeedSubscription("aristapanel_telegram_vmess", "Telegram VMess", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/telegram/vmess/ALL.txt"),
-        SeedSubscription("aristapanel_telegram_ss", "Telegram Shadowsocks", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/telegram/ss/ALL.txt"),
-        SeedSubscription("aristapanel_telegram_trojan", "Telegram Trojan", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/telegram/trojan/ALL.txt"),
-        SeedSubscription("aristapanel_telegram_hysteria2", "Telegram Hysteria2", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/telegram/hysteria2/ALL.txt"),
+        SeedSubscription("aristapanel_telegram_vless", "Telegram VLESS", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/telegram/vless.txt"),
+        SeedSubscription("aristapanel_telegram_vmess", "Telegram VMess", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/telegram/vmess.txt"),
+        SeedSubscription("aristapanel_telegram_ss", "Telegram Shadowsocks", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/telegram/ss.txt"),
+        SeedSubscription("aristapanel_telegram_trojan", "Telegram Trojan", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/telegram/trojan.txt"),
+        SeedSubscription("aristapanel_telegram_hysteria2", "Telegram Hysteria2", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/telegram/hysteria2.txt"),
         SeedSubscription("aristapanel_telegram_all", "Telegram All Protocols", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/telegram/ALL/ALL.txt"),
-        SeedSubscription("aristapanel_github_vless", "GitHub VLESS", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/github/vless/ALL.txt"),
-        SeedSubscription("aristapanel_github_vmess", "GitHub VMess", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/github/vmess/ALL.txt"),
-        SeedSubscription("aristapanel_github_ss", "GitHub Shadowsocks", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/github/ss/ALL.txt"),
-        SeedSubscription("aristapanel_github_trojan", "GitHub Trojan", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/github/trojan/ALL.txt"),
-        SeedSubscription("aristapanel_github_hysteria2", "GitHub Hysteria2", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/github/hysteria2/ALL.txt"),
+        SeedSubscription("aristapanel_github_vless", "GitHub VLESS", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/github/vless.txt"),
+        SeedSubscription("aristapanel_github_vmess", "GitHub VMess", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/github/vmess.txt"),
+        SeedSubscription("aristapanel_github_ss", "GitHub Shadowsocks", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/github/ss.txt"),
+        SeedSubscription("aristapanel_github_trojan", "GitHub Trojan", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/github/trojan.txt"),
+        SeedSubscription("aristapanel_github_hysteria2", "GitHub Hysteria2", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/github/hysteria2.txt"),
         SeedSubscription("aristapanel_github_all", "GitHub All Protocols", "https://raw.githubusercontent.com/aristateam/AristaPanel/refs/heads/main/configs.txt/github/ALL/ALL.txt"),
     )
 
@@ -77,10 +77,9 @@ internal object AristaPanelSubscriptions {
             MmkvManager.encodeSettings(ANONYMOUS_SUBSCRIPTION_INSTALLED_KEY, true)
         }
 
-        if (MmkvManager.decodeSettingsBool(INSTALLED_KEY, false)) return
-
         catalog.forEach { seed ->
-            if (MmkvManager.decodeSubscription(seed.id) == null) {
+            val existing = MmkvManager.decodeSubscription(seed.id)
+            if (existing == null) {
                 MmkvManager.encodeSubscription(
                     seed.id,
                     SubscriptionItem(
@@ -91,6 +90,10 @@ internal object AristaPanelSubscriptions {
                         updateInterval = UPDATE_INTERVAL_MINUTES,
                     )
                 )
+            } else if (existing.url != seed.url) {
+                // Keep user preferences and subscription metadata; migrate only the source URL.
+                existing.url = seed.url
+                MmkvManager.encodeSubscription(seed.id, existing)
             }
         }
         MmkvManager.encodeSettings(INSTALLED_KEY, true)
