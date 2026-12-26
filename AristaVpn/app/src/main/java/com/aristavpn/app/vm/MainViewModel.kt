@@ -854,8 +854,20 @@ class MainViewModel(
     }
 
     fun toggleSelectedSubscriptionCycle() {
-        SubscriptionUpdater.disableSelectedCycle(app)
-        _uiState.update { it.copy(isSubscriptionCycleRunning = false) }
+        val selectedSubId = uiState.value.selectedGroupId
+        if (selectedSubId.isBlank()) return
+
+        val isRunningForSelected = SubscriptionUpdater.isSelectedCycleEnabled() &&
+            SubscriptionUpdater.selectedCycleSubscriptionId() == selectedSubId
+        if (isRunningForSelected) {
+            SubscriptionUpdater.stopSelectedCycle(app)
+            _uiState.update { it.copy(isSubscriptionCycleRunning = false) }
+        } else {
+            SubscriptionUpdater.startSelectedCycle(app, selectedSubId)
+            _uiState.update {
+                it.copy(isSubscriptionCycleRunning = isSelectedCycleActiveFor(selectedSubId))
+            }
+        }
     }
 
     private fun isSelectedCycleActiveFor(groupId: String): Boolean =
