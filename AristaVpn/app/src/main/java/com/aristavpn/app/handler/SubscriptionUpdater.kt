@@ -381,14 +381,6 @@ object SubscriptionUpdater {
                 return Result.success()
             }
 
-            if (!isSelectedCycleEnabled()) {
-                LogUtil.i(
-                    AppConfig.TAG,
-                    "SubscriptionUpdater: skipped 30-minute auto-update because Start-controlled automation is OFF subId=$subId"
-                )
-                return Result.success()
-            }
-
             updateLastUpdatedAndReschedule(applicationContext, subId)
 
             MessageHelper.sendMsg2SubscriptionService(
