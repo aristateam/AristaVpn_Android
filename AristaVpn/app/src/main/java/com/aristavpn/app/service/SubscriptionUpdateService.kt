@@ -188,7 +188,7 @@ class SubscriptionUpdateService : Service() {
                             subscriptionMutex.withLock {
                                 updateSingle(subId, message.forcedUpdate)
                                 if (message.reconnectIfRunning) {
-                                    reconnectToBestTestedServer(subId)
+                                    reconnectToBestTestedServer(subId, reconnectIfRunning = true)
                                 }
                             }
                         }
