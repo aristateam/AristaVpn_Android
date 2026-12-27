@@ -56,6 +56,7 @@ object MessageHelper {
                 null,
             )
         } catch (e: Exception) {
+            DiagnosticLogger.failure("CORE_RESTART", "failed to dispatch ordered core restart request key=$what", e)
             LogUtil.e(AppConfig.TAG, "Failed to send ordered message to service", e)
             onResult(false)
         }
