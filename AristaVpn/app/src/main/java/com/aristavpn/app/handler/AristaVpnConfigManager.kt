@@ -543,7 +543,7 @@ object AristaVpnConfigManager {
                 )
             } catch (e: Exception) {
                 DiagnosticLogger.failure("SUBSCRIPTION_HTTP", "proxy-routed HTTP attempt failed subId=${it.guid}", e)
-                LogUtil.e(AppConfig.ARISTA_PACKAGE, "Update subscription: proxy not ready or other error", e)
+                LogUtil.e(AppConfig.ARISTA_PACKAGE, "Update subscription: proxy attempt failed (${e.javaClass.simpleName}); see sanitized diagnostic details")
                 ""
             }
             if (configText.isEmpty()) {
@@ -559,7 +559,7 @@ object AristaVpnConfigManager {
                     )
                 } catch (e: Exception) {
                     DiagnosticLogger.failure("SUBSCRIPTION_HTTP", "direct HTTP retry failed subId=${it.guid}", e)
-                    LogUtil.e(AppConfig.TAG, "Update subscription: Failed to get URL content with user agent", e)
+                    LogUtil.e(AppConfig.TAG, "Update subscription: direct attempt failed (${e.javaClass.simpleName}); see sanitized diagnostic details")
                     ""
                 }
             }
@@ -588,7 +588,7 @@ object AristaVpnConfigManager {
             }
         } catch (e: Exception) {
             DiagnosticLogger.failure("SUBSCRIPTION_HTTP", "download crashed subId=${it.guid} name=${it.subscription.remarks}", e)
-            LogUtil.e(AppConfig.TAG, "Failed to update config via subscription", e)
+            LogUtil.e(AppConfig.TAG, "Failed to update config via subscription (${e.javaClass.simpleName}); see sanitized diagnostic details")
             return SubscriptionUpdateResult(failureCount = 1)
         }
     }
