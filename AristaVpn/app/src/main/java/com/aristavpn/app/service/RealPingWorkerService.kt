@@ -148,7 +148,10 @@ class RealPingWorkerService(
     private fun startTcping(guid: String): Long {
         val retFailure = -1L
 
-        val config = MmkvManager.decodeServerConfig(guid) ?: return retFailure
+        val config = MmkvManager.decodeServerConfig(guid) ?: run {
+            DiagnosticLogger.warning("REAL_DELAY_WORKER", "TCP test failed guid=$guid reason=server_config_missing")
+            return retFailure
+        }
         if (!config.configType.isComplexType()
             && config.configType != EConfigType.HYSTERIA2
             && config.configType != EConfigType.WIREGUARD
@@ -159,10 +162,11 @@ class RealPingWorkerService(
             val url = config.server.orEmpty()
             val port = config.serverPort.orEmpty().toInt()
             val tcpTime = SpeedtestManager.socketConnectTime(url, port, 1000)
-
+            DiagnosticLogger.record("REAL_DELAY_WORKER", "TCP test completed guid=$guid host=$url port=$port resultMs=$tcpTime")
             return tcpTime
         }
 
+        DiagnosticLogger.warning("REAL_DELAY_WORKER", "TCP test unsupported or incomplete config guid=$guid; returned $retFailure")
         return retFailure
     }
 }
