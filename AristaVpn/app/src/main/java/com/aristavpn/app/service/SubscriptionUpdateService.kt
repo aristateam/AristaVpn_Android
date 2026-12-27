@@ -385,8 +385,7 @@ class SubscriptionUpdateService : Service() {
 
         val currentGuid = MmkvManager.getSelectServer()
         if (currentGuid == bestGuid) {
-            LogUtil.i(AppConfig.TAG, "Current server is already the fastest tested server for $subId")
-            return
+            LogUtil.i(AppConfig.TAG, "Fastest tested server is already selected for $subId")
         }
 
         // Re-check selection immediately before applying, because the user may have switched
@@ -396,21 +395,22 @@ class SubscriptionUpdateService : Service() {
             return
         }
 
-        MmkvManager.setSelectServer(bestGuid)
-        LogUtil.i(AppConfig.TAG, "Selected fastest tested server for $subId: $bestGuid")
+        if (currentGuid != bestGuid) {
+            MmkvManager.setSelectServer(bestGuid)
+            LogUtil.i(AppConfig.TAG, "Selected fastest tested server for $subId: $bestGuid")
+        }
 
-        // Apply the selected profile through the daemon. If it is already running,
-        // restart it; otherwise start the configured run mode after the best profile is saved.
-        // Android requires the VPN permission to have been granted previously for background start.
+        // Apply the best profile even when it is already selected: the VPN may be stopped.
+        // The daemon starts it when stopped, restarts it only when the running profile differs,
+        // and leaves an already-running identical profile untouched.
+        // Android requires VPN permission to have been granted previously for background startup.
         if (SettingsManager.isVpnMode() && VpnService.prepare(this) != null) {
             LogUtil.w(
                 AppConfig.TAG,
                 "Best node selected for $subId, but VPN permission is required before auto-connect"
             )
         } else {
-            LauncherManager.restartServiceOrStart(this) {
-                LauncherManager.startService(this, bestGuid)
-            }
+            LauncherManager.applySelectedServerOrStart(this, bestGuid)
         }
     }
 
