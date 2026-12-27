@@ -486,6 +486,12 @@ object CoreServiceManager {
                     }
                 }
 
+                AppConfig.MSG_STATE_QUERY_RUNNING -> {
+                    if (isOrderedBroadcast) {
+                        resultCode = if (isRunning()) Activity.RESULT_OK else Activity.RESULT_CANCELED
+                    }
+                }
+
                 AppConfig.MSG_UNREGISTER_CLIENT -> {
                     // nothing to do
                 }
