@@ -32,37 +32,26 @@ class AristaVpnApplication : Application() {
         .setDefaultProcessName("${ARISTA_PACKAGE}:bg")
         .build()
 
-    private inline fun <T> startupStep(name: String, block: () -> T): T {
-        DiagnosticLogger.record("APP_STARTUP", "step started name=$name")
-        return try {
-            block().also {
-                DiagnosticLogger.record("APP_STARTUP", "step completed name=$name")
-            }
-        } catch (error: Throwable) {
-            DiagnosticLogger.failure("APP_STARTUP", "step failed name=$name", error)
-            throw error
-        }
-    }
-
     /**
      * Initializes the application.
      */
     override fun onCreate() {
         super.onCreate()
-
         DiagnosticLogger.initialize(this)
-        DiagnosticLogger.record("APP_STARTUP", "Application.onCreate entered process=${android.os.Process.myPid()}")
-        startupStep("MMKV.initialize") { MmkvManager.initialize(this) }
-        startupStep("AppLocaleManager.initialize") { AppLocaleManager.initialize(this) }
 
-        // Initialize WorkManager with the custom configuration.
-        startupStep("WorkManager.initialize") { WorkManager.initialize(this, workManagerConfiguration) }
-        startupStep("SettingsManager.initApp") { SettingsManager.initApp(this) }
-        startupStep("AristaPanelSubscriptions.ensureInstalled") { AristaPanelSubscriptions.ensureInstalled(this) }
-        startupStep("SubscriptionUpdater.sync") { SubscriptionUpdater.sync(this) }
+        MmkvManager.initialize(this)
 
-        // Initialize theme state from MMKV.
-        startupStep("ThemeManager.refresh") { ThemeManager.refresh() }
-        DiagnosticLogger.record("APP_STARTUP", "Application.onCreate completed")
+        AppLocaleManager.initialize(this)
+
+        // Initialize WorkManager with the custom configuration
+        WorkManager.initialize(this, workManagerConfiguration)
+
+        SettingsManager.initApp(this)
+        AristaPanelSubscriptions.ensureInstalled(this)
+        SubscriptionUpdater.sync(this)
+        SubscriptionUpdater.disableSelectedCycle(this)
+
+        // Initialize theme state from MMKV
+        ThemeManager.refresh()
     }
 }
