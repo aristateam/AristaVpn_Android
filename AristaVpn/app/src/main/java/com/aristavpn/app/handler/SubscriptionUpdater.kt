@@ -279,6 +279,10 @@ object SubscriptionUpdater {
         // Stop only the 15-minute automation. Do not stop the shared update service:
         // a 30-minute subscription update may be running independently.
         disableSelectedCycle(context)
+        MessageHelper.sendMsg2SubscriptionService(
+            context,
+            SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_CYCLE_CANCEL, false)
+        )
         LogUtil.i(AppConfig.TAG, "Selected subscription cycle stopped")
     }
 
