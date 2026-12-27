@@ -83,6 +83,7 @@ object SubscriptionUpdater {
      * Call from: when a subscription is deleted.
      */
     fun cancelOne(context: Context = AristaVpnApplication.application, subId: String) {
+        DiagnosticLogger.record("SCHEDULER", "cancel unique work requested subId=$subId workName=${taskName(subId)}")
         RemoteWorkManager.getInstance(context)
             .cancelUniqueWork(taskName(subId))
     }
@@ -92,9 +93,14 @@ object SubscriptionUpdater {
      * This is used to reset the periodic timer and prevent rapid rescheduling loops.
      */
     fun updateLastUpdatedAndReschedule(context: Context = AristaVpnApplication.application, subId: String) {
-        val subItem = MmkvManager.decodeSubscription(subId) ?: return
+        val subItem = MmkvManager.decodeSubscription(subId)
+        if (subItem == null) {
+            DiagnosticLogger.warning("SCHEDULER", "timer reset skipped subId=$subId reason=subscription_record_missing")
+            return
+        }
         subItem.lastUpdated = System.currentTimeMillis()
         MmkvManager.encodeSubscription(subId, subItem)
+        DiagnosticLogger.record("SCHEDULER", "timer reset subId=$subId lastUpdated=${subItem.lastUpdated} configuredIntervalMin=${subItem.updateInterval}")
         syncOne(context, subId)
     }
 
