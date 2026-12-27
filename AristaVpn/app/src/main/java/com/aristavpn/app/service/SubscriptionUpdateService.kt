@@ -10,6 +10,7 @@ import com.aristavpn.app.core.CoreNativeManager
 import android.net.VpnService
 import com.aristavpn.app.core.LauncherManager
 import com.aristavpn.app.dto.RealPingEvent
+import com.aristavpn.app.dto.SubscriptionUpdateResult
 import com.aristavpn.app.dto.SubscriptionUpdateMessage
 import com.aristavpn.app.dto.entities.SubscriptionCache
 import com.aristavpn.app.enums.NotificationChannelType
@@ -37,6 +38,29 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+
+internal fun hasSuccessfulSubscriptionUpdate(
+    updateRequested: Boolean,
+    result: SubscriptionUpdateResult,
+): Boolean = updateRequested && result.successCount > 0 && result.configCount > 0
+
+internal fun selectFastestSuccessfulServer(
+    subscriptionGuids: List<String>,
+    batchResults: Map<String, Long>,
+): String? = subscriptionGuids.distinct().mapNotNull { guid ->
+    batchResults[guid]?.takeIf { it > 0L }?.let { guid to it }
+}.minByOrNull { it.second }?.first
+
+internal fun sortServerGuidsByBatchResults(
+    subscriptionGuids: List<String>,
+    batchResults: Map<String, Long>,
+): List<String> = subscriptionGuids.withIndex()
+    .sortedWith(
+        compareBy<IndexedValue<String>> {
+            batchResults[it.value]?.takeIf { delay -> delay > 0L } ?: Long.MAX_VALUE
+        }.thenBy { it.index }
+    )
+    .map { it.value }
 
 internal fun resolveSubscriptionUpdateTargets(
     requestedSubIds: List<String>,
@@ -247,8 +271,23 @@ class SubscriptionUpdateService : Service() {
             content = getString(R.string.subscription_update_updating, subItem.remarks)
         )
 
-        if (forcedUpdate || MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, true)) {
-            AristaVpnConfigManager.updateConfigViaSub(sub)
+        val updateRequested =
+            forcedUpdate || MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, true)
+        val updateSucceeded = if (updateRequested) {
+            val updateResult = AristaVpnConfigManager.updateConfigViaSub(sub)
+            hasSuccessfulSubscriptionUpdate(updateRequested = true, result = updateResult)
+        } else {
+            false
+        }
+
+        // The selected cycle is an update -> test -> select pipeline. Testing old cached
+        // profiles after a failed/skipped update would make stale data look like fresh success.
+        if (selectedOnly && !updateSucceeded) {
+            LogUtil.w(
+                AppConfig.TAG,
+                "Skipping Real Delay for $subId because subscription update did not succeed"
+            )
+            return
         }
 
         // A selected-only request may become stale while the subscription URL is downloading.
@@ -267,7 +306,7 @@ class SubscriptionUpdateService : Service() {
                 )
             )
         ) {
-            testSubscriptionServers(sub, selectedOnly)
+            val batchResults = testSubscriptionServers(sub, selectedOnly)
 
             if (selectedOnly &&
                 MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() != subId
@@ -292,12 +331,16 @@ class SubscriptionUpdateService : Service() {
                     titleResId = R.string.title_sort_by_test_results,
                     content = subItem.remarks
                 )
-                AristaVpnConfigManager.sortByTestResultsForSub(subId)
+                val currentGuids = MmkvManager.decodeServerList(subId)
+                MmkvManager.encodeServerList(
+                    sortServerGuidsByBatchResults(currentGuids, batchResults).toMutableList(),
+                    subId
+                )
             }
 
             // Automatic best-node switching belongs only to the explicit 15-minute Start cycle.
             if (selectedOnly) {
-                selectBestTestedServerIfCurrentSubscription(subId)
+                selectBestTestedServerIfCurrentSubscription(subId, batchResults)
             }
         }
 
@@ -312,7 +355,10 @@ class SubscriptionUpdateService : Service() {
      * Applies the fastest successful Real Delay result for the currently selected subscription.
      * This is deliberately independent of the WorkManager scheduling implementation.
      */
-    private fun selectBestTestedServerIfCurrentSubscription(subId: String) {
+    private fun selectBestTestedServerIfCurrentSubscription(
+        subId: String,
+        batchResults: Map<String, Long>,
+    ) {
         val currentlySelectedId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
         if (!SubscriptionUpdater.isSelectedCycleEnabled() ||
@@ -324,11 +370,11 @@ class SubscriptionUpdateService : Service() {
             return
         }
 
-        val bestGuid = MmkvManager.decodeServerList(subId).mapNotNull { guid ->
-            if (MmkvManager.decodeServerConfig(guid) == null) return@mapNotNull null
-            val delayMillis = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
-            if (delayMillis > 0L) guid to delayMillis else null
-        }.minByOrNull { it.second }?.first
+        val currentSubscriptionGuids = MmkvManager.decodeServerList(subId)
+        val bestGuid = selectFastestSuccessfulServer(
+            subscriptionGuids = currentSubscriptionGuids.filter { MmkvManager.decodeServerConfig(it) != null },
+            batchResults = batchResults,
+        )
 
         if (bestGuid == null) {
             LogUtil.w(AppConfig.TAG, "No successful Real Delay result available for $subId; keeping current server")
@@ -366,7 +412,10 @@ class SubscriptionUpdateService : Service() {
         }
     }
 
-    private suspend fun testSubscriptionServers(sub: SubscriptionCache, selectedOnly: Boolean) {
+    private suspend fun testSubscriptionServers(
+        sub: SubscriptionCache,
+        selectedOnly: Boolean,
+    ): Map<String, Long> {
         val subId = sub.guid
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: starting test phase for ${sub.subscription.remarks}")
         showNotification(
@@ -376,10 +425,12 @@ class SubscriptionUpdateService : Service() {
         )
 
         val guids = MmkvManager.decodeServerList(subId)
-        if (guids.isNotEmpty()) {
-            // Never allow a previous batch's successful delay to influence this batch's winner.
-            MmkvManager.clearAllTestDelayResults(guids)
-            val deferred = CompletableDeferred<Unit>()
+        if (guids.isEmpty()) return emptyMap()
+
+        // Each cycle owns its result set. MMKV remains a display cache only; it is not
+        // consulted when selecting/sorting this batch, so manual tests cannot contaminate it.
+        val batchResults = ConcurrentHashMap<String, Long>()
+        val deferred = CompletableDeferred<Unit>()
             lateinit var worker: RealPingWorkerService
             worker = RealPingWorkerService(
                 context = this,
@@ -395,7 +446,7 @@ class SubscriptionUpdateService : Service() {
                         selectedCycleWorkers.remove(subId, worker)
                         deferred.complete(Unit)
                     } else {
-                        handleWorkerEvent(event, sub.subscription.remarks) {
+                        handleWorkerEvent(event, sub.subscription.remarks, batchResults) {
                             activeWorkers.remove(subId, worker)
                             selectedCycleWorkers.remove(subId, worker)
                             deferred.complete(Unit)
@@ -414,11 +465,16 @@ class SubscriptionUpdateService : Service() {
                 selectedCycleWorkers.remove(subId, worker)
                 if (!currentCoroutineContext().isActive) worker.cancel()
             }
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: test phase finished for ${sub.subscription.remarks}")
-        }
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: test phase finished for ${sub.subscription.remarks}")
+        return batchResults.toMap()
     }
 
-    private fun handleWorkerEvent(event: RealPingEvent, remarks: String, onWorkerDone: () -> Unit) {
+    private fun handleWorkerEvent(
+        event: RealPingEvent,
+        remarks: String,
+        batchResults: ConcurrentHashMap<String, Long>,
+        onWorkerDone: () -> Unit,
+    ) {
         when (event) {
             is RealPingEvent.Progress -> {
                 val notificationText = getString(
@@ -435,6 +491,7 @@ class SubscriptionUpdateService : Service() {
             }
 
             is RealPingEvent.Result -> {
+                batchResults[event.guid] = event.delayMillis
                 MmkvManager.encodeServerTestDelayMillis(event.guid, event.delayMillis)
             }
 
