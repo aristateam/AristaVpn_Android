@@ -94,8 +94,19 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
                 }
                 onSuccess(lines)
             } catch (e: Exception) {
-                DiagnosticLogger.failure("LOGCAT", "failed to execute logcat args=${args.joinToString(" ")}", e)
+                DiagnosticLogger.failure("LOGCAT", "failed to execute logcat args=${args.joinToString(" ")}; falling back to the persistent diagnostic journal", e)
                 LogUtil.e(AppConfig.TAG, "Failed to run logcat ${args.first()}", e)
+                when (args.firstOrNull()) {
+                    "-d" -> {
+                        allLogs = DiagnosticLogger.readLogs(app).asReversed()
+                        applyFilter()
+                    }
+                    "-c" -> {
+                        DiagnosticLogger.clear(app)
+                        allLogs = emptyList()
+                        _filteredLogs.value = emptyList()
+                    }
+                }
                 toastError(R.string.toast_failure)
             }
         }
