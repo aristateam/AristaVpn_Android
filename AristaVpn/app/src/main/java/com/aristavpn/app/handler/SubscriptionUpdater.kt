@@ -90,7 +90,7 @@ object SubscriptionUpdater {
      */
     fun updateLastUpdatedAndReschedule(context: Context = AristaVpnApplication.application, subId: String) {
         val subItem = MmkvManager.decodeSubscription(subId) ?: run {
-            LogUtil.w(AppConfig.TAG, "SubscriptionUpdater.scheduleOne: SKIPPED subId=$subId reason=subscription record not found")
+            LogUtil.w(AppConfig.TAG, "SubscriptionUpdater.updateLastUpdatedAndReschedule: SKIPPED subId=$subId reason=subscription record not found")
             return
         }
         subItem.lastUpdated = System.currentTimeMillis()
@@ -109,7 +109,10 @@ object SubscriptionUpdater {
         subId: String,
         existingWorkPolicy: ExistingPeriodicWorkPolicy
     ) {
-        val subItem = MmkvManager.decodeSubscription(subId) ?: return
+        val subItem = MmkvManager.decodeSubscription(subId) ?: run {
+            LogUtil.w(AppConfig.TAG, "SubscriptionUpdater.scheduleOne: SKIPPED subId=$subId reason=subscription record not found")
+            return
+        }
         val rw = RemoteWorkManager.getInstance(context)
         val selectedSubscriptionId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
