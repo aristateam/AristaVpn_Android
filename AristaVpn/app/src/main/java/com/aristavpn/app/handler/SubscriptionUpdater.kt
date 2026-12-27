@@ -2,6 +2,7 @@ package com.aristavpn.app.handler
 
 import android.annotation.SuppressLint
 import android.content.Context
+import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -88,8 +89,15 @@ object SubscriptionUpdater {
      */
     fun cancelOne(context: Context = AristaVpnApplication.application, subId: String) {
         DiagnosticLogger.record("SCHEDULER", "cancel unique work requested subId=$subId workName=${taskName(subId)}")
-        RemoteWorkManager.getInstance(context)
-            .cancelUniqueWork(taskName(subId))
+        val cancellation = RemoteWorkManager.getInstance(context).cancelUniqueWork(taskName(subId))
+        cancellation.addListener({
+            try {
+                cancellation.get()
+                DiagnosticLogger.record("SCHEDULER", "cancel unique work completed subId=$subId workName=${taskName(subId)}")
+            } catch (error: Exception) {
+                DiagnosticLogger.failure("SCHEDULER", "cancel unique work failed subId=$subId workName=${taskName(subId)}", error)
+            }
+        }, ContextCompat.getMainExecutor(context))
     }
 
     /**
@@ -195,12 +203,20 @@ object SubscriptionUpdater {
             .build()
 
         try {
-            rw.enqueueUniquePeriodicWork(
+            val enqueueOperation = rw.enqueueUniquePeriodicWork(
                 taskName(subId),
                 existingWorkPolicy,
                 request
             )
-            DiagnosticLogger.record("SCHEDULER", "periodic work enqueue call returned subId=$subId workName=${taskName(subId)}")
+            DiagnosticLogger.record("SCHEDULER", "periodic work enqueue request submitted subId=$subId workName=${taskName(subId)}")
+            enqueueOperation.addListener({
+                try {
+                    enqueueOperation.get()
+                    DiagnosticLogger.record("SCHEDULER", "WorkManager confirmed periodic work enqueue subId=$subId workName=${taskName(subId)}")
+                } catch (error: Exception) {
+                    DiagnosticLogger.failure("SCHEDULER", "WorkManager rejected periodic work enqueue subId=$subId workName=${taskName(subId)}", error)
+                }
+            }, ContextCompat.getMainExecutor(context))
         } catch (error: Exception) {
             DiagnosticLogger.failure("SCHEDULER", "periodic work enqueue threw subId=$subId workName=${taskName(subId)}", error)
             throw error
@@ -211,7 +227,7 @@ object SubscriptionUpdater {
             "SubscriptionUpdater: scheduled [${subItem.remarks}] interval=${intervalMinutes}min " +
                     "initialDelay=${initialDelayMillis / 1000}s policy=$existingWorkPolicy"
         )
-        DiagnosticLogger.record("SCHEDULER", "periodic work enqueued subId=$subId name=${subItem.remarks} intervalMin=$intervalMinutes initialDelayMs=$initialDelayMillis networkConstraint=CONNECTED policy=$existingWorkPolicy; WorkManager execution may be deferred by Android constraints/doze")
+        DiagnosticLogger.record("SCHEDULER", "periodic work request configured subId=$subId name=${subItem.remarks} intervalMin=$intervalMinutes initialDelayMs=$initialDelayMillis networkConstraint=CONNECTED policy=$existingWorkPolicy; awaiting WorkManager confirmation and runtime constraints")
     }
 
     // -------------------------------------------------------------------------
