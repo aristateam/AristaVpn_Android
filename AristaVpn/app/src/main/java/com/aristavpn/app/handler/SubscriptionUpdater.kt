@@ -188,11 +188,17 @@ object SubscriptionUpdater {
             .addTag(AppConfig.SUBSCRIPTION_UPDATE_TASK_NAME)
             .build()
 
-        rw.enqueueUniquePeriodicWork(
-            taskName(subId),
-            existingWorkPolicy,
-            request
-        )
+        try {
+            rw.enqueueUniquePeriodicWork(
+                taskName(subId),
+                existingWorkPolicy,
+                request
+            )
+            DiagnosticLogger.record("SCHEDULER", "periodic work enqueue call returned subId=$subId workName=${taskName(subId)}")
+        } catch (error: Exception) {
+            DiagnosticLogger.failure("SCHEDULER", "periodic work enqueue threw subId=$subId workName=${taskName(subId)}", error)
+            throw error
+        }
 
         LogUtil.i(
             AppConfig.TAG,
