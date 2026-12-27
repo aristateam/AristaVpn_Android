@@ -33,9 +33,6 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
 
     private var allLogs: List<String> = emptyList()
 
-    init {
-        loadLogcat()
-    }
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -46,6 +43,10 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
         .map(::createLogcatEntries)
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    init {
+        loadLogcat()
+    }
 
     fun loadLogcat() {
         DiagnosticLogger.record("LOGCAT", "manual log refresh requested")
