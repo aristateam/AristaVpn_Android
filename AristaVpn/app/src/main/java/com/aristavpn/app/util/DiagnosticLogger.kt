@@ -49,7 +49,8 @@ object DiagnosticLogger {
             synchronized(lock) {
                 RandomAccessFile(File(context.filesDir, FILE_NAME), "rw").use { output ->
                     val channel = output.channel
-                    channel.lock().use {
+                    val fileLock = channel.lock()
+                    try {
                         val bytes = (detail + "\n").toByteArray(StandardCharsets.UTF_8)
                         if (channel.size() + bytes.size > MAX_BYTES) {
                             val keep = minOf(channel.size(), RETAIN_BYTES).toInt()
@@ -64,6 +65,8 @@ object DiagnosticLogger {
                         channel.position(channel.size())
                         val buffer = ByteBuffer.wrap(bytes)
                         while (buffer.hasRemaining()) channel.write(buffer)
+                    } finally {
+                        fileLock.release()
                     }
                 }
             }
