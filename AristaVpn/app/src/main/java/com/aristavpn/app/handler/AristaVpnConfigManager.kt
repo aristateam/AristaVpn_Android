@@ -512,7 +512,7 @@ object AristaVpnConfigManager {
                     return SubscriptionUpdateResult(failureCount = 1)
                 }
             }
-            LogUtil.i(AppConfig.TAG, url)
+            val urlHost = runCatching { java.net.URI(url).host }.getOrNull().orEmpty()
             val userAgent = it.subscription.userAgent
             val requestHeaders = it.subscription.requestHeaders
             val proxyUsername = SettingsManager.getSocksUsername()
@@ -529,6 +529,9 @@ object AristaVpnConfigManager {
                 )
             }
 
+            LogUtil.i(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: START sub=$remarks subId=$subId host=$urlHost proxyPort=${SettingsManager.getHttpPort()} customHeaderCount=${requestHeaders.size} userAgentConfigured=${userAgent.isNotBlank()}")
+            val proxyFetchStartedAt = System.currentTimeMillis()
+            LogUtil.i(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FETCH_START subId=$subId route=proxy-assisted timeoutMs=15000")
             var configText = try {
                 val httpPort = SettingsManager.getHttpPort()
                 HttpUtil.getUrlContentWithUserAgent(
@@ -544,10 +547,13 @@ object AristaVpnConfigManager {
                     captureUsageInfo
                 )
             } catch (e: Exception) {
-                LogUtil.w(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: proxy-assisted fetch failed sub=$remarks subId=$subId; retrying direct request", e)
+                LogUtil.w(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FETCH_FAILED sub=$remarks subId=$subId route=proxy-assisted elapsedMs=${System.currentTimeMillis() - proxyFetchStartedAt}; retrying direct request", e)
                 ""
             }
+            LogUtil.i(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FETCH_FINISHED subId=$subId route=proxy-assisted responseChars=${configText.length} elapsedMs=${System.currentTimeMillis() - proxyFetchStartedAt}")
             if (configText.isEmpty()) {
+                val directFetchStartedAt = System.currentTimeMillis()
+                LogUtil.i(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FETCH_START subId=$subId route=direct")
                 configText = try {
                     HttpUtil.getUrlContentWithUserAgent(
                         UrlContentRequest(
@@ -558,16 +564,20 @@ object AristaVpnConfigManager {
                         captureUsageInfo
                     )
                 } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: direct HTTP fetch failed sub=$remarks subId=$subId", e)
+                    LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FETCH_FAILED sub=$remarks subId=$subId route=direct elapsedMs=${System.currentTimeMillis() - directFetchStartedAt}", e)
                     ""
                 }
+                LogUtil.i(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FETCH_FINISHED subId=$subId route=direct responseChars=${configText.length} elapsedMs=${System.currentTimeMillis() - directFetchStartedAt}")
             }
             if (configText.isEmpty()) {
-                LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FAILED sub=$remarks subId=$subId stage=HTTP fetch reason=empty response or both requests failed")
+                LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FAILED sub=$remarks subId=$subId stage=HTTP fetch reason=empty response after proxy and direct attempts")
                 return SubscriptionUpdateResult(failureCount = 1)
             }
 
+            LogUtil.i(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: PARSE_START subId=$subId responseChars=${configText.length} nonEmptyLines=${configText.lineSequence().count { line -> line.isNotBlank() }}")
+            val parseStartedAt = System.currentTimeMillis()
             val count = parseConfigViaSub(configText, it.guid, false)
+            LogUtil.i(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: PARSE_FINISHED subId=$subId importedConfigs=$count elapsedMs=${System.currentTimeMillis() - parseStartedAt}")
             if (count > 0) {
                 it.subscription.lastUpdated = System.currentTimeMillis()
                 // Replaced on every successful update so the box disappears if the panel stops sending the headers.
@@ -632,12 +642,17 @@ object AristaVpnConfigManager {
      * @return The number of configurations parsed.
      */
     private fun parseConfigViaSub(server: String?, subid: String, append: Boolean): Int {
-        var count = parseBatchConfig(Utils.decode(server), subid, append)
+        val decoded = Utils.decode(server)
+        LogUtil.i(AppConfig.TAG, "AristaVpnConfigManager.parseConfigViaSub: DECODE_FINISHED subId=$subid decodedChars=${decoded.length} rawChars=${server?.length ?: 0}")
+        var count = parseBatchConfig(decoded, subid, append)
+        LogUtil.i(AppConfig.TAG, "AristaVpnConfigManager.parseConfigViaSub: BATCH_DECODED_RESULT subId=$subid imported=$count")
         if (count <= 0) {
             count = parseBatchConfig(server, subid, append)
+            LogUtil.i(AppConfig.TAG, "AristaVpnConfigManager.parseConfigViaSub: BATCH_RAW_RESULT subId=$subid imported=$count")
         }
         if (count <= 0) {
             count = parseCustomConfigServer(server, subid, append)
+            LogUtil.i(AppConfig.TAG, "AristaVpnConfigManager.parseConfigViaSub: CUSTOM_RESULT subId=$subid imported=$count")
         }
         return count
     }
