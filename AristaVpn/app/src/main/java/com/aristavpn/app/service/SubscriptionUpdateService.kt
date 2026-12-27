@@ -197,9 +197,9 @@ class SubscriptionUpdateService : Service() {
                     targetSubIds.forEach { subId ->
                         val subscriptionMutex = subscriptionMutexes.computeIfAbsent(subId) { Mutex() }
                         subscriptionMutex.withLock {
-                            updateSingle(subId, message.forcedUpdate, message.selectedOnly)
-                            if (message.reconnectIfRunning) {
-                                reconnectToBestTestedServer(subId)
+                            val batchResults = updateSingle(subId, message.forcedUpdate, message.selectedOnly)
+                            if (message.reconnectIfRunning && batchResults != null) {
+                                reconnectToBestTestedServer(subId, batchResults)
                             }
                         }
                     }
@@ -249,17 +249,17 @@ class SubscriptionUpdateService : Service() {
         }
     }
 
-    private suspend fun updateSingle(subId: String, forcedUpdate: Boolean, selectedOnly: Boolean) {
+    private suspend fun updateSingle(subId: String, forcedUpdate: Boolean, selectedOnly: Boolean): Map<String, Long>? {
         if (selectedOnly &&
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() != subId
         ) {
             LogUtil.i(AppConfig.TAG, "Skipping update for stale selected subscription $subId")
-            return
+            return null
         }
 
         val subItem = MmkvManager.decodeSubscription(subId) ?: return
         if (!subItem.enabled || subItem.url.isEmpty()) {
-            return
+            return null
         }
 
         val sub = SubscriptionCache(subId, subItem)
@@ -287,7 +287,7 @@ class SubscriptionUpdateService : Service() {
                 AppConfig.TAG,
                 "Skipping Real Delay for $subId because subscription update did not succeed"
             )
-            return
+            return null
         }
 
         // A selected-only request may become stale while the subscription URL is downloading.
@@ -296,9 +296,10 @@ class SubscriptionUpdateService : Service() {
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() != subId
         ) {
             LogUtil.i(AppConfig.TAG, "Stopping stale selected-subscription cycle after update: $subId")
-            return
+            return null
         }
 
+        var batchResults: Map<String, Long>? = null
         if (shouldRunSelectedSubscriptionPostUpdateActions(
                 selectedOnly = selectedOnly,
                 autoTestAfterUpdate = MmkvManager.decodeSettingsBool(
@@ -306,13 +307,13 @@ class SubscriptionUpdateService : Service() {
                 )
             )
         ) {
-            val batchResults = testSubscriptionServers(sub, selectedOnly)
+            batchResults = testSubscriptionServers(sub, selectedOnly)
 
             if (selectedOnly &&
                 MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() != subId
             ) {
                 LogUtil.i(AppConfig.TAG, "Skipping post-test actions for stale selected subscription $subId")
-                return
+                return null
             }
 
             if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
@@ -340,15 +341,16 @@ class SubscriptionUpdateService : Service() {
 
             // Automatic best-node switching belongs only to the explicit 15-minute Start cycle.
             if (selectedOnly) {
-                selectBestTestedServerIfCurrentSubscription(subId, batchResults)
+                selectBestTestedServerIfCurrentSubscription(subId, batchResults.orEmpty())
             }
         }
 
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Finished ${subItem.remarks}")
+        return batchResults
     }
 
-    private fun reconnectToBestTestedServer(subId: String) {
-        selectBestTestedServerIfCurrentSubscription(subId)
+    private fun reconnectToBestTestedServer(subId: String, batchResults: Map<String, Long>) {
+        selectBestTestedServerIfCurrentSubscription(subId, batchResults)
     }
 
     /**
