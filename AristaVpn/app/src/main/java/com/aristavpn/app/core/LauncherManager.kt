@@ -17,7 +17,6 @@ import com.aristavpn.app.service.CoreProxyOnlyService
 import com.aristavpn.app.service.CoreRootService
 import com.aristavpn.app.service.CoreVpnService
 import com.aristavpn.app.util.LogUtil
-import com.aristavpn.app.util.DiagnosticLogger
 import com.aristavpn.app.util.Utils
 
 object LauncherManager {
@@ -38,7 +37,6 @@ object LauncherManager {
     }
 
     fun startService(context: Context, guid: String? = null) {
-        DiagnosticLogger.record("CORE_LIFECYCLE", "LauncherManager.startService requested context=${context::class.java.simpleName} requestedGuid=$guid selectedGuid=${MmkvManager.getSelectServer()}")
         LogUtil.i(AppConfig.TAG, "LauncherManager: startService from ${context::class.java.simpleName}")
 
         if (guid != null) {
@@ -47,9 +45,7 @@ object LauncherManager {
 
         try {
             startContextService(context)
-            DiagnosticLogger.record("CORE_LIFECYCLE", "LauncherManager dispatched foreground service start intent")
         } catch (e: Exception) {
-            DiagnosticLogger.failure("CORE_LIFECYCLE", "LauncherManager could not dispatch core service start selectedGuid=${MmkvManager.getSelectServer()}", e)
             LogUtil.e(AppConfig.TAG, "LauncherManager: ${e.message}", e)
             context.toast(e.message ?: e.javaClass.simpleName)
         }
