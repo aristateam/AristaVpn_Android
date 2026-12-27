@@ -483,36 +483,38 @@ object AristaVpnConfigManager {
      * @return Subscription update result.
      */
     fun updateConfigViaSub(it: SubscriptionCache): SubscriptionUpdateResult {
+        val subId = it.guid
+        val remarks = it.subscription.remarks.ifBlank { "(unnamed subscription)" }
         try {
-            // Check if disabled
             if (!it.subscription.enabled) {
+                LogUtil.w(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: SKIPPED sub=$remarks subId=$subId reason=subscription is disabled")
                 return SubscriptionUpdateResult(skipCount = 1)
             }
 
-            // Validate subscription info
-            if (TextUtils.isEmpty(it.guid)
-                || TextUtils.isEmpty(it.subscription.remarks)
-                || TextUtils.isEmpty(it.subscription.url)
-            ) {
+            val missingFields = buildList {
+                if (it.guid.isBlank()) add("subscription ID")
+                if (it.subscription.remarks.isBlank()) add("subscription name")
+                if (it.subscription.url.isBlank()) add("subscription URL")
+            }
+            if (missingFields.isNotEmpty()) {
+                LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FAILED sub=$remarks subId=$subId reason=missing required fields: ${missingFields.joinToString()}")
                 return SubscriptionUpdateResult(skipCount = 1)
             }
 
             val url = HttpUtil.toIdnUrl(it.subscription.url)
             if (!Utils.isValidUrl(url)) {
+                LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FAILED sub=$remarks subId=$subId stage=URL validation reason=URL is not valid")
                 return SubscriptionUpdateResult(failureCount = 1)
             }
-            if (!it.subscription.allowInsecureUrl) {
-                if (!Utils.isValidSubUrl(url)) {
-                    return SubscriptionUpdateResult(failureCount = 1)
-                }
+            if (!it.subscription.allowInsecureUrl && !Utils.isValidSubUrl(url)) {
+                LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FAILED sub=$remarks subId=$subId stage=URL validation reason=URL scheme is not permitted for this subscription")
+                return SubscriptionUpdateResult(failureCount = 1)
             }
-            LogUtil.i(AppConfig.TAG, url)
+
             val userAgent = it.subscription.userAgent
             val requestHeaders = it.subscription.requestHeaders
             val proxyUsername = SettingsManager.getSocksUsername()
             val proxyPassword = SettingsManager.getSocksPassword()
-
-            // Account info (traffic, expiry, support link) the panel sends in the response headers.
             var usageInfo: SubscriptionUsageInfo? = null
             val captureUsageInfo: (Headers) -> Unit = { headers ->
                 usageInfo = SubscriptionInfoParser.parse(
@@ -538,7 +540,7 @@ object AristaVpnConfigManager {
                     captureUsageInfo
                 )
             } catch (e: Exception) {
-                LogUtil.e(AppConfig.ARISTA_PACKAGE, "Update subscription: proxy not ready or other error", e)
+                LogUtil.w(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: proxy-assisted fetch failed for sub=$remarks subId=$subId; retrying direct request. reason=${e.message ?: e.javaClass.simpleName}", e)
                 ""
             }
             if (configText.isEmpty()) {
@@ -552,31 +554,28 @@ object AristaVpnConfigManager {
                         captureUsageInfo
                     )
                 } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "Update subscription: Failed to get URL content with user agent", e)
+                    LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: direct HTTP fetch failed sub=$remarks subId=$subId reason=${e.message ?: e.javaClass.simpleName}", e)
                     ""
                 }
             }
             if (configText.isEmpty()) {
+                LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FAILED sub=$remarks subId=$subId stage=HTTP fetch reason=server returned an empty response or both proxy-assisted and direct requests failed")
                 return SubscriptionUpdateResult(failureCount = 1)
             }
 
             val count = parseConfigViaSub(configText, it.guid, false)
             if (count > 0) {
                 it.subscription.lastUpdated = System.currentTimeMillis()
-                // Replaced on every successful update so the box disappears if the panel stops sending the headers.
                 it.subscription.usageInfo = usageInfo
                 MmkvManager.encodeSubscription(it.guid, it.subscription)
-                LogUtil.i(AppConfig.TAG, "Subscription updated: ${it.subscription.remarks}, $count configs")
-                return SubscriptionUpdateResult(
-                    configCount = count,
-                    successCount = 1
-                )
-            } else {
-                // Got response but no valid configs parsed
-                return SubscriptionUpdateResult(failureCount = 1)
+                LogUtil.i(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: SUCCESS sub=$remarks subId=$subId importedConfigs=$count")
+                return SubscriptionUpdateResult(configCount = count, successCount = 1)
             }
+
+            LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FAILED sub=$remarks subId=$subId stage=config parsing reason=HTTP response received but no supported valid configurations were parsed; check response format, parser support, and subscription filter")
+            return SubscriptionUpdateResult(failureCount = 1)
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to update config via subscription", e)
+            LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FAILED sub=$remarks subId=$subId reason=${e.message ?: e.javaClass.simpleName}", e)
             return SubscriptionUpdateResult(failureCount = 1)
         }
     }
