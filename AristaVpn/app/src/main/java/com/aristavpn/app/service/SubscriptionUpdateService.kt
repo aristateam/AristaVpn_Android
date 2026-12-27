@@ -18,7 +18,6 @@ import com.aristavpn.app.R
 import com.aristavpn.app.core.CoreNativeManager
 import com.aristavpn.app.dto.RealPingEvent
 import com.aristavpn.app.dto.SubscriptionUpdateMessage
-import com.aristavpn.app.dto.SubscriptionUpdateMessage
 import com.aristavpn.app.dto.entities.SubscriptionCache
 import com.aristavpn.app.enums.NotificationChannelType
 import com.aristavpn.app.extension.serializable
@@ -27,7 +26,6 @@ import com.aristavpn.app.handler.AppLocaleManager
 import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.helper.NotificationHelper
-import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.util.LogUtil
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -164,8 +162,8 @@ class SubscriptionUpdateService : Service() {
                 }
             val currentlySelectedId =
                 MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
-            if (!isSelectedCycleEnabled() ||
-                selectedCycleSubscriptionId() != requestedSubId ||
+            if (!SubscriptionUpdateService.isSelectedCycleEnabled() ||
+                SubscriptionUpdateService.selectedCycleSubscriptionId() != requestedSubId ||
                 currentlySelectedId != requestedSubId
             ) {
                 LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.SelectedCycleTask.doWork: SKIPPED subId=$requestedSubId reason=cycle disabled, cycle binding changed, or selected subscription changed")
