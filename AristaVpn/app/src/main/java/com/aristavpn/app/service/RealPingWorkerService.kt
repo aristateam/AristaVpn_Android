@@ -63,17 +63,23 @@ class RealPingWorkerService(
             totalCount.incrementAndGet()
             scope.launch {
                 runningCount.incrementAndGet()
+                val nodeStartedAt = System.currentTimeMillis()
+                LogUtil.i(AppConfig.TAG, "RealPingWorkerService: NODE_START nodeGuid=$guid mode=${if (onlyTcp) "TCP" else "Real Delay"}")
                 try {
                     val result = if (onlyTcp) startTcping(guid) else startRealPing(guid)
                     if (scope.isActive) {
+                        LogUtil.i(AppConfig.TAG, "RealPingWorkerService: NODE_FINISHED nodeGuid=$guid mode=${if (onlyTcp) "TCP" else "Real Delay"} resultMs=$result elapsedMs=${System.currentTimeMillis() - nodeStartedAt}")
                         onEvent(RealPingEvent.Result(guid, result))
                     }
                 } catch (e: Throwable) {
                     LogUtil.e(
                         AppConfig.TAG,
-                        "RealPingWorkerService.start: NODE TEST ERROR nodeGuid=$guid mode=${if (onlyTcp) "TCP" else "Real Delay"} reason=${e.message ?: e.javaClass.simpleName}",
+                        "RealPingWorkerService.start: NODE TEST ERROR nodeGuid=$guid mode=${if (onlyTcp) "TCP" else "Real Delay"} elapsedMs=${System.currentTimeMillis() - nodeStartedAt} reason=${e.message ?: e.javaClass.simpleName}",
                         e
                     )
+                    if (scope.isActive) {
+                        onEvent(RealPingEvent.Result(guid, -1L))
+                    }
                 } finally {
                     val count = totalCount.decrementAndGet()
                     val left = runningCount.decrementAndGet()
