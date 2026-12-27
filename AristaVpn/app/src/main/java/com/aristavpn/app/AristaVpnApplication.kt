@@ -60,7 +60,6 @@ class AristaVpnApplication : Application() {
         startupStep("SettingsManager.initApp") { SettingsManager.initApp(this) }
         startupStep("AristaPanelSubscriptions.ensureInstalled") { AristaPanelSubscriptions.ensureInstalled(this) }
         startupStep("SubscriptionUpdater.sync") { SubscriptionUpdater.sync(this) }
-        startupStep("SubscriptionUpdater.clearLegacySelectedCycle") { SubscriptionUpdater.clearLegacySelectedCycle(this) }
 
         // Initialize theme state from MMKV.
         startupStep("ThemeManager.refresh") { ThemeManager.refresh() }
