@@ -42,6 +42,15 @@ internal fun resolveSubscriptionUpdateTargets(
     return distinctRequested.filter { it == currentlySelectedId }
 }
 
+internal fun resolveBestTestedServer(
+    serverGuids: List<String>,
+    delayForGuid: (String) -> Long?,
+): String? =
+    serverGuids.mapNotNull { guid ->
+        val delay = delayForGuid(guid) ?: return@mapNotNull null
+        if (delay <= 0L) null else guid to delay
+    }.minByOrNull { it.second }?.first
+
 class SubscriptionUpdateService : Service() {
 
     override fun attachBaseContext(newBase: Context?) {
@@ -200,9 +209,54 @@ class SubscriptionUpdateService : Service() {
                 )
                 AristaVpnConfigManager.sortByTestResultsForSub(subId)
             }
+
+            selectBestTestedServer(subId)
         }
 
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Finished ${subItem.remarks}")
+    }
+
+    private fun selectBestTestedServer(subId: String) {
+        val selectedSubscriptionId =
+            MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+        if (selectedSubscriptionId != subId) {
+            LogUtil.i(
+                AppConfig.TAG,
+                "SubscriptionUpdateService: skipped best-server selection because subscription changed"
+            )
+            return
+        }
+
+        val bestGuid = resolveBestTestedServer(
+            serverGuids = MmkvManager.decodeServerList(subId),
+            delayForGuid = { guid ->
+                if (MmkvManager.decodeServerConfig(guid) == null) {
+                    null
+                } else {
+                    MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis
+                }
+            }
+        )
+        if (bestGuid.isNullOrBlank()) {
+            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService: no successful Real Delay result for $subId")
+            return
+        }
+
+        // Re-check immediately before committing in case the user changed subscriptions during testing.
+        if (MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() != subId) {
+            return
+        }
+
+        val previousGuid = MmkvManager.getSelectServer()
+        if (previousGuid == bestGuid) return
+
+        MmkvManager.setSelectServer(bestGuid)
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: selected best server $bestGuid for $subId")
+
+        // The daemon receiver exists only while a core service is active. Restarting through
+        // its normal control message switches a running VPN/proxy/root session without starting
+        // a stopped service.
+        MessageHelper.sendMsg2Service(this, AppConfig.MSG_STATE_RESTART, "")
     }
 
     private suspend fun testSubscriptionServers(sub: SubscriptionCache) {
