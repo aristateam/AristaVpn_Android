@@ -95,6 +95,12 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Run Play Store unit tests
+        working-directory: AristaVpn
+        run: |
+          chmod 755 gradlew
+          ./gradlew :app:testPlaystoreDebugUnitTest -PNDK_VERSION="$NDK_VERSION"
+
       - name: Decode Keystore
         uses: timheuer/base64-to-file@v2.0.0
         id: android_keystore
