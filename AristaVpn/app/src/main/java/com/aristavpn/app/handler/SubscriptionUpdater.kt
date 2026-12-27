@@ -218,8 +218,8 @@ object SubscriptionUpdater {
         MmkvManager.decodeSettingsString(KEY_SELECTED_CYCLE_SUB_ID, "").orEmpty()
 
     /**
-     * Starts an immediate run and persists a unique 15-minute periodic cycle for one group.
-     * This work is independent from the VPN service lifecycle.
+     * Persists a unique 15-minute periodic cycle for one selected subscription.
+     * The initial update/test is performed by MainActivity before this method is called.
      */
     fun startSelectedCycle(
         context: Context = AristaVpnApplication.application,
@@ -244,8 +244,8 @@ object SubscriptionUpdater {
     }
 
     /**
-     * Rebinds an active cycle to the newly selected subscription. The previous update service
-     * is stopped before the new subscription is submitted; no VPN start/stop action is issued.
+     * Rebinds an active cycle to the newly selected subscription. The UI stops the VPN
+     * before changing groups; this method only updates the scheduled subscription target.
      */
     fun onSelectedSubscriptionChanged(context: Context = AristaVpnApplication.application, subId: String) {
         val cycleWasActive = isSelectedCycleEnabled()
