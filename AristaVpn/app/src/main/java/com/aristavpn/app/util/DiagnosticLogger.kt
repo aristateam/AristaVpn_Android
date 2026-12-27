@@ -5,6 +5,7 @@ import android.os.Process
 import android.util.Log
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
@@ -46,7 +47,7 @@ object DiagnosticLogger {
         val context = appContext ?: return
         try {
             synchronized(lock) {
-                FileOutputStream(File(context.filesDir, FILE_NAME), true).use { output ->
+                RandomAccessFile(File(context.filesDir, FILE_NAME), "rw").use { output ->
                     val channel = output.channel
                     channel.lock().use {
                         val bytes = (detail + "\n").toByteArray(StandardCharsets.UTF_8)
