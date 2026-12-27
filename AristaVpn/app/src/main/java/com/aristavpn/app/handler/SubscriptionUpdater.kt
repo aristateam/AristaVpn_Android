@@ -121,9 +121,15 @@ object SubscriptionUpdater {
             )
         ) {
             cancelOne(context, subId)
-            LogUtil.d(
+            val reason = when {
+                selectedSubscriptionId != subId -> "subscription is not currently selected"
+                !subItem.autoUpdate -> "automatic subscription update is disabled"
+                subItem.url.isBlank() -> "subscription URL is empty"
+                else -> "subscription does not meet scheduling requirements"
+            }
+            LogUtil.w(
                 AppConfig.TAG,
-                "SubscriptionUpdater: cancelled non-selected/disabled task for ${subItem.remarks}"
+                "SubscriptionUpdater.scheduleOne: 30-minute auto-update NOT SCHEDULED sub=${subItem.remarks} subId=$subId reason=$reason"
             )
             return
         }
@@ -214,11 +220,17 @@ object SubscriptionUpdater {
         val currentlySelectedId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
         val subscription = MmkvManager.decodeSubscription(subId)
-        if (subId.isBlank() || currentlySelectedId != subId ||
-            subscription == null || !subscription.enabled || subscription.url.isBlank()
-        ) {
+        val invalidReason = when {
+            subId.isBlank() -> "requested subscription ID is blank"
+            currentlySelectedId != subId -> "requested subscription is not selected; current selected ID=$currentlySelectedId"
+            subscription == null -> "subscription record not found"
+            !subscription.enabled -> "subscription is disabled"
+            subscription.url.isBlank() -> "subscription URL is empty"
+            else -> null
+        }
+        if (invalidReason != null) {
             disableSelectedCycle(context)
-            LogUtil.w(AppConfig.TAG, "Selected subscription cycle not started: invalid or stale subscription")
+            LogUtil.e(AppConfig.TAG, "SubscriptionUpdater.startSelectedCycle: FAILED subId=$subId reason=$invalidReason")
             return
         }
 
