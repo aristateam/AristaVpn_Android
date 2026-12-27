@@ -257,7 +257,7 @@ class SubscriptionUpdateService : Service() {
             return null
         }
 
-        val subItem = MmkvManager.decodeSubscription(subId) ?: return
+        val subItem = MmkvManager.decodeSubscription(subId) ?: return null
         if (!subItem.enabled || subItem.url.isEmpty()) {
             return null
         }
@@ -334,7 +334,7 @@ class SubscriptionUpdateService : Service() {
                 )
                 val currentGuids = MmkvManager.decodeServerList(subId)
                 MmkvManager.encodeServerList(
-                    sortServerGuidsByBatchResults(currentGuids, batchResults).toMutableList(),
+                    sortServerGuidsByBatchResults(currentGuids, batchResults.orEmpty()).toMutableList(),
                     subId
                 )
             }
@@ -433,40 +433,40 @@ class SubscriptionUpdateService : Service() {
         // consulted when selecting/sorting this batch, so manual tests cannot contaminate it.
         val batchResults = ConcurrentHashMap<String, Long>()
         val deferred = CompletableDeferred<Unit>()
-            lateinit var worker: RealPingWorkerService
-            worker = RealPingWorkerService(
-                context = this,
-                guids = guids,
-                onEvent = { event ->
-                    val selectionChanged = selectedOnly &&
-                        MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() != subId
-                    if (selectionChanged) {
-                        // Cancel the old batch as soon as its next result/progress event arrives.
-                        // Complete the waiter explicitly because a cancelled worker emits no Finish event.
-                        worker.cancel()
+        lateinit var worker: RealPingWorkerService
+        worker = RealPingWorkerService(
+            context = this,
+            guids = guids,
+            onEvent = { event ->
+                val selectionChanged = selectedOnly &&
+                    MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() != subId
+                if (selectionChanged) {
+                    // Cancel the old batch as soon as its next result/progress event arrives.
+                    // Complete the waiter explicitly because a cancelled worker emits no Finish event.
+                    worker.cancel()
+                    activeWorkers.remove(subId, worker)
+                    selectedCycleWorkers.remove(subId, worker)
+                    deferred.complete(Unit)
+                } else {
+                    handleWorkerEvent(event, sub.subscription.remarks, batchResults) {
                         activeWorkers.remove(subId, worker)
                         selectedCycleWorkers.remove(subId, worker)
                         deferred.complete(Unit)
-                    } else {
-                        handleWorkerEvent(event, sub.subscription.remarks, batchResults) {
-                            activeWorkers.remove(subId, worker)
-                            selectedCycleWorkers.remove(subId, worker)
-                            deferred.complete(Unit)
-                        }
                     }
                 }
-            )
-            activeWorkers[subId] = worker
-            if (selectedOnly) selectedCycleWorkers[subId] = worker
-            try {
-                currentCoroutineContext().ensureActive()
-                worker.start()
-                deferred.await()
-            } finally {
-                activeWorkers.remove(subId, worker)
-                selectedCycleWorkers.remove(subId, worker)
-                if (!currentCoroutineContext().isActive) worker.cancel()
             }
+        )
+        activeWorkers[subId] = worker
+        if (selectedOnly) selectedCycleWorkers[subId] = worker
+        try {
+            currentCoroutineContext().ensureActive()
+            worker.start()
+            deferred.await()
+        } finally {
+            activeWorkers.remove(subId, worker)
+            selectedCycleWorkers.remove(subId, worker)
+            if (!currentCoroutineContext().isActive) worker.cancel()
+        }
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: test phase finished for ${sub.subscription.remarks}")
         return batchResults.toMap()
     }
