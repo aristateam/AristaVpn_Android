@@ -136,6 +136,7 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
 
                 _viewModelEvent.send(LogcatViewModelEvent.ShareLogcat(uri, logFile.name))
             } catch (e: Exception) {
+                DiagnosticLogger.failure("LOGCAT", "failed to create or share diagnostic log file", e)
                 LogUtil.e(AppConfig.TAG, "Failed to share Logcat", e)
                 toastError(R.string.toast_failure)
             }
