@@ -18,6 +18,7 @@ import com.aristavpn.app.handler.AristaVpnConfigManager
 import com.aristavpn.app.handler.AppLocaleManager
 import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.SubscriptionUpdater
+import com.aristavpn.app.handler.shouldRunSelectedSubscriptionPostUpdateActions
 import com.aristavpn.app.handler.SettingsManager
 import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.helper.NotificationHelper
@@ -47,11 +48,6 @@ internal fun resolveSubscriptionUpdateTargets(
     if (currentlySelectedId.isBlank()) return emptyList()
     return distinctRequested.filter { it == currentlySelectedId }
 }
-
-internal fun shouldRunSelectedSubscriptionPostUpdateActions(
-    selectedOnly: Boolean,
-    autoTestAfterUpdate: Boolean,
-): Boolean = selectedOnly && autoTestAfterUpdate
 
 class SubscriptionUpdateService : Service() {
 
