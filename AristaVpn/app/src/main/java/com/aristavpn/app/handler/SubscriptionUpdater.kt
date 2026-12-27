@@ -116,6 +116,109 @@ object SubscriptionUpdater {
         syncOne(context, subId)
     }
 
+    private const val SELECTED_CYCLE_WORK_NAME = "selected_subscription_update_cycle"
+    private const val KEY_SELECTED_CYCLE_ENABLED = "selected_subscription_cycle_enabled"
+    private const val KEY_SELECTED_CYCLE_SUB_ID = "selected_subscription_cycle_sub_id"
+    private const val KEY_SELECTED_CYCLE_INPUT_SUB_ID = "selectedCycleSubId"
+    private const val SELECTED_CYCLE_INTERVAL_MINUTES = 15L
+
+    fun isSelectedCycleEnabled(): Boolean =
+        MmkvManager.decodeSettingsBool(KEY_SELECTED_CYCLE_ENABLED, false)
+
+    fun selectedCycleSubscriptionId(): String =
+        MmkvManager.decodeSettingsString(KEY_SELECTED_CYCLE_SUB_ID, "").orEmpty()
+
+    fun startSelectedCycle(
+        context: Context = AristaVpnApplication.application,
+        subId: String
+    ) {
+        val selectedId = MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+        val subscription = MmkvManager.decodeSubscription(subId)
+        if (subId.isBlank() || selectedId != subId || subscription == null ||
+            !subscription.enabled || subscription.url.isBlank()
+        ) {
+            DiagnosticLogger.warning("SCHEDULER", "15-minute cycle start rejected subId=$subId selectedSubId=$selectedId reason=subscription_not_eligible")
+            return
+        }
+
+        MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_ENABLED, true)
+        MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_SUB_ID, subId)
+        val request = PeriodicWorkRequestBuilder<SelectedCycleTask>(
+            SELECTED_CYCLE_INTERVAL_MINUTES,
+            TimeUnit.MINUTES
+        )
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+            )
+            .setInputData(workDataOf(KEY_SELECTED_CYCLE_INPUT_SUB_ID to subId))
+            .setInitialDelay(SELECTED_CYCLE_INTERVAL_MINUTES, TimeUnit.MINUTES)
+            .addTag(SELECTED_CYCLE_WORK_NAME)
+            .build()
+
+        val operation = RemoteWorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            SELECTED_CYCLE_WORK_NAME,
+            ExistingPeriodicWorkPolicy.REPLACE,
+            request
+        )
+        DiagnosticLogger.record("SCHEDULER", "15-minute selected-subscription cycle start requested subId=$subId intervalMin=$SELECTED_CYCLE_INTERVAL_MINUTES")
+        operation.addListener({
+            try {
+                operation.get()
+                DiagnosticLogger.record("SCHEDULER", "WorkManager confirmed 15-minute cycle subId=$subId")
+            } catch (error: Exception) {
+                MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_ENABLED, false)
+                MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_SUB_ID, "")
+                DiagnosticLogger.failure("SCHEDULER", "15-minute cycle enqueue failed subId=$subId", error)
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    fun stopSelectedCycle(context: Context = AristaVpnApplication.application) {
+        MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_ENABLED, false)
+        MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_SUB_ID, "")
+        val operation = RemoteWorkManager.getInstance(context).cancelUniqueWork(SELECTED_CYCLE_WORK_NAME)
+        DiagnosticLogger.record("SCHEDULER", "15-minute selected-subscription cycle stop requested")
+        operation.addListener({
+            try {
+                operation.get()
+                DiagnosticLogger.record("SCHEDULER", "15-minute selected-subscription cycle cancellation confirmed")
+            } catch (error: Exception) {
+                DiagnosticLogger.failure("SCHEDULER", "15-minute cycle cancellation failed", error)
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    class SelectedCycleTask(context: Context, params: WorkerParameters) :
+        CoroutineWorker(context, params) {
+        override suspend fun doWork(): Result {
+            val subId = inputData.getString(KEY_SELECTED_CYCLE_INPUT_SUB_ID).orEmpty()
+            val selectedId = MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+            val activeSubId = selectedCycleSubscriptionId()
+            val subscription = MmkvManager.decodeSubscription(subId)
+            if (!isSelectedCycleEnabled() || subId.isBlank() || activeSubId != subId ||
+                selectedId != subId || subscription == null || !subscription.enabled ||
+                subscription.url.isBlank()
+            ) {
+                DiagnosticLogger.warning("SCHEDULER", "15-minute cycle worker skipped subId=$subId activeSubId=$activeSubId selectedSubId=$selectedId reason=cycle_or_subscription_not_active")
+                return Result.success()
+            }
+
+            DiagnosticLogger.record("SCHEDULER", "15-minute cycle dispatching existing subscription update and Real Delay pipeline subId=$subId")
+            MessageHelper.sendMsg2SubscriptionService(
+                applicationContext,
+                SubscriptionUpdateMessage(
+                    key = AppConfig.MSG_SUB_UPDATE_START,
+                    forcedUpdate = false,
+                    subIds = listOf(subId),
+                    selectedOnly = true
+                )
+            )
+            return Result.success()
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Internal scheduling logic
     // -------------------------------------------------------------------------
@@ -262,6 +365,10 @@ object SubscriptionUpdater {
      */
     fun onSelectedSubscriptionChanged(context: Context = AristaVpnApplication.application, subId: String) {
         sync(context)
+        if (isSelectedCycleEnabled()) {
+            startSelectedCycle(context, subId)
+            DiagnosticLogger.record("SCHEDULER", "15-minute cycle rebound to newly selected subscription subId=$subId")
+        }
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: auto-update selection changed to $subId")
     }
 
