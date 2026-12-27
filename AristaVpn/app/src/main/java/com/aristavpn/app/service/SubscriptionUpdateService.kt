@@ -91,9 +91,11 @@ class SubscriptionUpdateService : Service() {
         val message = intent?.serializable<SubscriptionUpdateMessage>("content")
         val requestId = intent?.getStringExtra(MessageHelper.EXTRA_REQUEST_ID)
         if (message == null) {
+            LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.onStartCommand: REJECTED reason=missing message startId=$startId")
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.onStartCommand: RECEIVED key=${message.key} subIds=${message.subIds} selectedOnly=${message.selectedOnly} realDelayOnly=${message.realDelayOnly} forced=${message.forcedUpdate} reconnectIfRunning=${message.reconnectIfRunning} requestId=$requestId startId=$startId")
 
         when (message.key) {
             AppConfig.MSG_SUB_UPDATE_START -> handleUpdateStart(message, requestId)
@@ -103,6 +105,7 @@ class SubscriptionUpdateService : Service() {
             }
 
             AppConfig.MSG_SUB_UPDATE_CYCLE_CANCEL -> {
+                LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService: CYCLE_CANCEL requested activeCycleWorkers=${activeCycleWorkers.size} activeWorkers=${activeWorkers.size}")
                 ArrayList(activeCycleWorkers).forEach { worker ->
                     worker.cancel()
                     activeCycleCompletions.remove(worker)?.invoke()
@@ -130,9 +133,9 @@ class SubscriptionUpdateService : Service() {
             selectedOnly = message.selectedOnly
         )
         if (targetSubIds.isEmpty()) {
-            LogUtil.w(
+            LogUtil.e(
                 AppConfig.TAG,
-                "SubscriptionUpdateService: rejected empty or stale selected-only update request"
+                "SubscriptionUpdateService.handleUpdateStart: REJECTED requestedSubIds=${message.subIds} selectedSubId=$currentlySelectedId selectedOnly=${message.selectedOnly} realDelayOnly=${message.realDelayOnly} reason=no eligible target"
             )
             MessageHelper.sendMsg2UI(
                 this,
@@ -145,7 +148,7 @@ class SubscriptionUpdateService : Service() {
             return
         }
 
-        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService starting update task for ${targetSubIds.size} subscriptions")
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.handleUpdateStart: ACCEPTED targets=$targetSubIds selectedSubId=$currentlySelectedId realDelayOnly=${message.realDelayOnly} reconnectIfRunning=${message.reconnectIfRunning}")
 
         runningTasks.incrementAndGet()
         serviceScope.launch {
@@ -157,25 +160,26 @@ class SubscriptionUpdateService : Service() {
                             // The 15-minute cycle is a dedicated test/select pass. It must not
                             // enter the 30-minute subscription update pipeline or its cleanup/sort stages.
                             if (!subscriptionMutex.tryLock()) {
-                                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: skipped overlapping 15-minute Real Delay cycle subId=$subId")
+                                LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService: 15m cycle SKIPPED subId=$subId reason=subscription mutex busy (another update/test is active)")
                                 return@forEach
                             }
                             try {
                                 val subItem = MmkvManager.decodeSubscription(subId)
                                 if (subItem == null || !subItem.enabled || subItem.url.isBlank()) {
-                                    LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService: skipped Real Delay cycle for invalid subscription subId=$subId")
+                                    LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService: 15m cycle SKIPPED subId=$subId reason=subscription missing/disabled/blank URL exists=${subItem != null} enabled=${subItem?.enabled} urlPresent=${!subItem?.url.isNullOrBlank()}")
                                 } else if (!SubscriptionUpdater.isSelectedCycleEnabled() ||
                                     SubscriptionUpdater.selectedCycleSubscriptionId() != subId ||
                                     MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() != subId
                                 ) {
-                                    LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: skipped inactive, stale, or non-selected 15-minute cycle subId=$subId")
+                                    LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService: 15m cycle SKIPPED subId=$subId reason=cycle state mismatch cycleEnabled=${SubscriptionUpdater.isSelectedCycleEnabled()} cycleSubId=${SubscriptionUpdater.selectedCycleSubscriptionId()} selectedSubId=${MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()}")
                                 } else if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)) {
-                                    LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: skipped 15-minute Real Delay cycle because auto-test setting is OFF")
+                                    LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService: 15m cycle SKIPPED subId=$subId reason=PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION is OFF")
                                 } else {
+                                    LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: 15m cycle START RealDelay subId=$subId remarks=${subItem.remarks}")
                                     testSubscriptionServers(SubscriptionCache(subId, subItem), cycleOnly = true)
-                                    if (message.reconnectIfRunning) {
-                                        reconnectToBestTestedServer(subId)
-                                    }
+                                    LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: 15m cycle RealDelay FINISHED subId=$subId; beginning best-node selection")
+                                    reconnectToBestTestedServer(subId, message.reconnectIfRunning)
+                                    LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: 15m cycle COMPLETE subId=$subId")
                                 }
                             } finally {
                                 subscriptionMutex.unlock()
@@ -191,7 +195,7 @@ class SubscriptionUpdateService : Service() {
                     }
                 }
             } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService update failed", e)
+                LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.handleUpdateStart: FAILED targets=$targetSubIds realDelayOnly=${message.realDelayOnly}", e)
             } finally {
                 MessageHelper.sendMsg2UI(
                     this@SubscriptionUpdateService,
@@ -199,7 +203,9 @@ class SubscriptionUpdateService : Service() {
                     targetSubIds.singleOrNull().orEmpty(),
                     requestId
                 )
-                if (runningTasks.decrementAndGet() == 0 && activeWorkers.isEmpty()) {
+                val remainingTasks = runningTasks.decrementAndGet()
+                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.handleUpdateStart: FINISHED targets=$targetSubIds remainingTasks=$remainingTasks activeWorkers=${activeWorkers.size}")
+                if (remainingTasks == 0 && activeWorkers.isEmpty()) {
                     NotificationHelper.stopForeground(this@SubscriptionUpdateService)
                     stopSelf()
                 }
@@ -267,7 +273,7 @@ class SubscriptionUpdateService : Service() {
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Finished ${subItem.remarks}")
     }
 
-    private suspend fun reconnectToBestTestedServer(subId: String) {
+    private suspend fun reconnectToBestTestedServer(subId: String, reconnectIfRunning: Boolean) {
         val currentlySelectedId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
         if (!SubscriptionUpdater.isSelectedCycleEnabled() ||
@@ -275,39 +281,51 @@ class SubscriptionUpdateService : Service() {
             currentlySelectedId != subId ||
             !MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)
         ) {
-            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=selected-cycle disabled, subscription not selected, or auto-test setting OFF")
+            LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=cycle disabled, subscription not selected, or auto-test setting OFF cycleEnabled=${SubscriptionUpdater.isSelectedCycleEnabled()} cycleSubId=${SubscriptionUpdater.selectedCycleSubscriptionId()} selectedSubId=$currentlySelectedId autoTest=${MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)}")
             return
         }
 
-        val coreRunningResult = CompletableDeferred<Boolean>()
-        MessageHelper.sendMsg2ServiceForResult(
-            this,
-            AppConfig.MSG_STATE_QUERY_RUNNING,
-            ""
-        ) { handled -> coreRunningResult.complete(handled) }
-        val coreIsRunning = withTimeoutOrNull(3_000L) { coreRunningResult.await() } ?: false
-        if (!coreIsRunning) {
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=VPN core is not running")
-            return
-        }
-
-        val bestGuid = MmkvManager.decodeServerList(subId).mapNotNull { guid ->
+        val serverGuids = MmkvManager.decodeServerList(subId)
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SCAN_START subId=$subId nodes=${serverGuids.size}")
+        val testedResults = serverGuids.mapNotNull { guid ->
             val profile = MmkvManager.decodeServerConfig(guid) ?: return@mapNotNull null
             val delayMillis = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
             if (delayMillis > 0L) guid to delayMillis else null
-        }.minByOrNull { it.second }?.first ?: run {
-            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=no successful positive Real Delay result")
+        }
+        val best = testedResults.minByOrNull { it.second } ?: run {
+            LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: NO_BEST_NODE subId=$subId totalNodes=${serverGuids.size} successfulNodes=0 reason=no positive Real Delay results")
             return
         }
+        val bestGuid = best.first
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SCAN_FINISHED subId=$subId totalNodes=${serverGuids.size} successfulNodes=${testedResults.size} bestNodeGuid=$bestGuid bestDelayMs=${best.second}")
 
         if (MmkvManager.getSelectServer() == bestGuid) {
             LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: no change subId=$subId nodeGuid=$bestGuid reason=best node already selected")
             return
         }
 
+        val previousGuid = MmkvManager.getSelectServer()
         MmkvManager.setSelectServer(bestGuid)
-        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: selected best tested node subId=$subId nodeGuid=$bestGuid")
-        LogUtil.i(AppConfig.TAG, "Subscription cycle selected a faster server for $subId: $bestGuid")
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SELECTED subId=$subId previousNodeGuid=$previousGuid bestNodeGuid=$bestGuid bestDelayMs=${best.second}")
+        if (!reconnectIfRunning) {
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: RESTART_SKIPPED subId=$subId reason=reconnectIfRunning=false; best node selection persisted")
+            return
+        }
+
+        val coreRunningResult = CompletableDeferred<Boolean>()
+        MessageHelper.sendMsg2ServiceForResult(this, AppConfig.MSG_STATE_QUERY_RUNNING, "") { handled ->
+            coreRunningResult.complete(handled)
+        }
+        val coreIsRunning = withTimeoutOrNull(3_000L) { coreRunningResult.await() }
+        if (coreIsRunning == null) {
+            LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: RESTART_SKIPPED subId=$subId reason=VPN state query timed out after 3000ms")
+            return
+        }
+        if (!coreIsRunning) {
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: RESTART_SKIPPED subId=$subId reason=VPN core is stopped; best node remains selected")
+            return
+        }
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: RESTART_REQUESTED subId=$subId nodeGuid=$bestGuid")
         MessageHelper.sendMsg2Service(this, AppConfig.MSG_STATE_RESTART, "")
     }
 
@@ -321,17 +339,21 @@ class SubscriptionUpdateService : Service() {
         )
 
         val guids = MmkvManager.decodeServerList(subId)
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.testSubscriptionServers: START subId=$subId remarks=${sub.subscription.remarks} cycleOnly=$cycleOnly nodeCount=${guids.size}")
         if (cycleOnly) {
             // Do not let a node that failed to produce a result in this 15-minute pass
             // inherit a stale positive delay from an earlier test.
             MmkvManager.clearAllTestDelayResults(guids)
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.testSubscriptionServers: cleared previous delay results subId=$subId nodes=${guids.size}")
         }
-        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.testSubscriptionServers: queued ${guids.size} nodes for Real Delay sub=${sub.subscription.remarks} subId=$subId")
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.testSubscriptionServers: QUEUED subId=$subId nodes=${guids.size} cycleOnly=$cycleOnly remarks=${sub.subscription.remarks}")
         if (guids.isEmpty()) {
             LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.testSubscriptionServers: SKIPPED sub=${sub.subscription.remarks} subId=$subId reason=no server configurations")
         }
         if (guids.isNotEmpty()) {
             val deferred = CompletableDeferred<Unit>()
+            val successCount = AtomicInteger(0)
+            val failureCount = AtomicInteger(0)
             lateinit var worker: RealPingWorkerService
             val completeWorker: () -> Unit = {
                 activeWorkers.remove(worker)
@@ -343,6 +365,11 @@ class SubscriptionUpdateService : Service() {
                 context = this,
                 guids = guids,
                 onEvent = { event ->
+                    when (event) {
+                        is RealPingEvent.Result -> if (event.delayMillis > 0L) successCount.incrementAndGet() else failureCount.incrementAndGet()
+                        is RealPingEvent.Finish -> LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.testSubscriptionServers: WORKER_FINISH subId=$subId cycleOnly=$cycleOnly success=${successCount.get()} failed=${failureCount.get()} total=${successCount.get() + failureCount.get()}")
+                        is RealPingEvent.Progress -> Unit
+                    }
                     handleWorkerEvent(event, sub.subscription.remarks, completeWorker)
                 }
             )
@@ -351,9 +378,10 @@ class SubscriptionUpdateService : Service() {
                 activeCycleWorkers.add(worker)
                 activeCycleCompletions[worker] = completeWorker
             }
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.testSubscriptionServers: WORKER_START subId=$subId cycleOnly=$cycleOnly workerCount=${activeWorkers.size}")
             worker.start()
             deferred.await()
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: test phase finished for ${sub.subscription.remarks}")
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.testSubscriptionServers: FINISHED subId=$subId cycleOnly=$cycleOnly success=${successCount.get()} failed=${failureCount.get()} total=${successCount.get() + failureCount.get()}")
         }
     }
 
@@ -383,6 +411,7 @@ class SubscriptionUpdateService : Service() {
             }
 
             is RealPingEvent.Finish -> {
+                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.handleWorkerEvent: FINISH sub=$remarks")
                 onWorkerDone()
             }
         }
