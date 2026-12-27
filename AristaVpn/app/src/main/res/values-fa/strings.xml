@@ -319,7 +319,8 @@
     <string name="logcat_share">اشتراک‌گذاری گزارش</string>
     <string name="acc_copy_log">کپی گزارش</string>
     <string name="acc_clear_log">پاک کردن گزارش</string>
-    <string name="acc_share_log">اشتراک‌گذاری گزارش</string>    <string name="title_about">درباره</string>
+    <string name="acc_share_log">اشتراک‌گذاری گزارش</string>
+    <string name="title_about">درباره</string>
     <string name="title_tg_channel">کانال تلگرام</string>
 
     <string name="title_pref_auto_update_subscription">به‌ روزرسانی خودکار اشتراک ها</string>
