@@ -216,11 +216,11 @@ class SubscriptionUpdateService : Service() {
 
         val autoTestEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)
         DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "Real Delay phase decision subId=$subId enabled=$autoTestEnabled")
-        if (autoTestEnabled) {
+        if (autoTestEnabled && downloadSucceeded != false) {
             when (downloadSucceeded) {
-                false -> DiagnosticLogger.warning("SUBSCRIPTION_UPDATE", "download failed subId=$subId; Real Delay will still test the currently stored profiles, not newly downloaded profiles")
                 null -> DiagnosticLogger.warning("SUBSCRIPTION_UPDATE", "subscription download was disabled; Real Delay will test the currently stored profiles")
                 true -> DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "Real Delay will test profiles from the successful subscription update subId=$subId")
+                false -> Unit
             }
             testSubscriptionServers(sub)
 
@@ -253,7 +253,8 @@ class SubscriptionUpdateService : Service() {
 
             selectBestTestedServer(subId)
         } else {
-            DiagnosticLogger.warning("SUBSCRIPTION_UPDATE", "Real Delay, optional cleanup/sort and best-node selection skipped subId=$subId reason=auto_test_after_update_disabled")
+            val reason = if (!autoTestEnabled) "auto_test_after_update_disabled" else "subscription_download_failed"
+            DiagnosticLogger.warning("SUBSCRIPTION_UPDATE", "Real Delay, optional cleanup/sort and best-node selection skipped subId=$subId reason=$reason")
         }
 
         DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "finished subId=$subId name=${subItem.remarks}")
