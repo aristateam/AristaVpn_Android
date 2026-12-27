@@ -320,6 +320,11 @@ class SubscriptionUpdateService : Service() {
         )
 
         val guids = MmkvManager.decodeServerList(subId)
+        if (cycleOnly) {
+            // Do not let a node that failed to produce a result in this 15-minute pass
+            // inherit a stale positive delay from an earlier test.
+            MmkvManager.clearAllTestDelayResults(guids)
+        }
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.testSubscriptionServers: queued ${guids.size} nodes for Real Delay sub=${sub.subscription.remarks} subId=$subId")
         if (guids.isEmpty()) {
             LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.testSubscriptionServers: SKIPPED sub=${sub.subscription.remarks} subId=$subId reason=no server configurations")
