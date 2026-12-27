@@ -165,9 +165,10 @@ class SubscriptionUpdateService : Service() {
                                 if (subItem == null || !subItem.enabled || subItem.url.isBlank()) {
                                     LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService: skipped Real Delay cycle for invalid subscription subId=$subId")
                                 } else if (!SubscriptionUpdater.isSelectedCycleEnabled() ||
-                                    SubscriptionUpdater.selectedCycleSubscriptionId() != subId
+                                    SubscriptionUpdater.selectedCycleSubscriptionId() != subId ||
+                                    MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() != subId
                                 ) {
-                                    LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: skipped inactive or stale 15-minute cycle subId=$subId")
+                                    LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: skipped inactive, stale, or non-selected 15-minute cycle subId=$subId")
                                 } else if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)) {
                                     LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: skipped 15-minute Real Delay cycle because auto-test setting is OFF")
                                 } else {
