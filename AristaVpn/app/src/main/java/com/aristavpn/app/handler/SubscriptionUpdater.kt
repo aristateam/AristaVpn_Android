@@ -13,6 +13,7 @@ import androidx.work.workDataOf
 import com.aristavpn.app.AristaVpnApplication
 import com.aristavpn.app.AppConfig
 import com.aristavpn.app.util.LogUtil
+import com.aristavpn.app.util.DiagnosticLogger
 import java.util.concurrent.TimeUnit
 
 internal fun shouldScheduleSubscriptionAutoUpdate(
@@ -48,7 +49,10 @@ object SubscriptionUpdater {
                 ExistingPeriodicWorkPolicy.KEEP
             }
 
-        MmkvManager.decodeSubscriptions().forEach { sub ->
+        val selectedId = MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+        val subscriptions = MmkvManager.decodeSubscriptions()
+        DiagnosticLogger.record("SCHEDULER", "sync begin selectedSubId=$selectedId subscriptions=${subscriptions.size} forceReschedule=$forceReschedule policy=$existingWorkPolicy")
+        subscriptions.forEach { sub ->
             scheduleOne(
                 context = context,
                 subId = sub.guid,
@@ -59,6 +63,7 @@ object SubscriptionUpdater {
             AppConfig.TAG,
             "SubscriptionUpdater: sync complete forceReschedule=$forceReschedule"
         )
+        DiagnosticLogger.record("SCHEDULER", "sync complete selectedSubId=$selectedId")
     }
 
     /**
@@ -104,7 +109,11 @@ object SubscriptionUpdater {
         subId: String,
         existingWorkPolicy: ExistingPeriodicWorkPolicy
     ) {
-        val subItem = MmkvManager.decodeSubscription(subId) ?: return
+        val subItem = MmkvManager.decodeSubscription(subId)
+        if (subItem == null) {
+            DiagnosticLogger.warning("SCHEDULER", "schedule skipped subId=$subId reason=subscription_record_missing")
+            return
+        }
         val rw = RemoteWorkManager.getInstance(context)
         val selectedSubscriptionId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
@@ -115,6 +124,14 @@ object SubscriptionUpdater {
                 url = subItem.url
             )
         ) {
+            val reason = when {
+                selectedSubscriptionId.isBlank() -> "no_subscription_selected"
+                subId != selectedSubscriptionId -> "not_selected"
+                !subItem.autoUpdate -> "auto_update_disabled"
+                subItem.url.isEmpty() -> "subscription_url_empty"
+                else -> "unknown_schedule_gate"
+            }
+            DiagnosticLogger.record("SCHEDULER", "schedule cancelled subId=$subId name=${subItem.remarks} reason=$reason enabled=${subItem.enabled} autoUpdate=${subItem.autoUpdate} urlPresent=${subItem.url.isNotEmpty()} selectedSubId=$selectedSubscriptionId")
             cancelOne(context, subId)
             LogUtil.d(
                 AppConfig.TAG,
@@ -127,6 +144,7 @@ object SubscriptionUpdater {
             AppConfig.SUBSCRIPTION_MIN_INTERVAL_MINUTES,
             subItem.updateInterval
         )
+        DiagnosticLogger.record("SCHEDULER", "schedule eligible subId=$subId name=${subItem.remarks} enabled=${subItem.enabled} configuredIntervalMin=${subItem.updateInterval} effectiveIntervalMin=$intervalMinutes minimumIntervalMin=${AppConfig.SUBSCRIPTION_MIN_INTERVAL_MINUTES} lastUpdated=${subItem.lastUpdated} selectedSubId=$selectedSubscriptionId")
 
         // Base initial delay on the last successful update time persisted in subscription.
         val lastUpdated = subItem.lastUpdated
@@ -172,6 +190,7 @@ object SubscriptionUpdater {
             "SubscriptionUpdater: scheduled [${subItem.remarks}] interval=${intervalMinutes}min " +
                     "initialDelay=${initialDelayMillis / 1000}s policy=$existingWorkPolicy"
         )
+        DiagnosticLogger.record("SCHEDULER", "periodic work enqueued subId=$subId name=${subItem.remarks} intervalMin=$intervalMinutes initialDelayMs=$initialDelayMillis networkConstraint=CONNECTED policy=$existingWorkPolicy; WorkManager execution may be deferred by Android constraints/doze")
     }
 
     // -------------------------------------------------------------------------
@@ -189,6 +208,7 @@ object SubscriptionUpdater {
         MmkvManager.encodeSettings(LEGACY_SELECTED_CYCLE_SUB_ID_KEY, "")
         RemoteWorkManager.getInstance(context).cancelUniqueWork(LEGACY_SELECTED_CYCLE_WORK_NAME)
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: cleared legacy selected-subscription cycle")
+        DiagnosticLogger.record("SCHEDULER", "legacy 15-minute selected-subscription cycle cancelled; this code path is intentionally disabled")
     }
 
     /**
@@ -212,9 +232,11 @@ object SubscriptionUpdater {
         @SuppressLint("MissingPermission")
         override suspend fun doWork(): Result {
             val subId = inputData.getString(KEY_SUB_ID)
+            DiagnosticLogger.record("SCHEDULER", "UpdateTask.doWork started inputSubId=$subId runAttemptCount=$runAttemptCount")
             LogUtil.i(AppConfig.TAG, "SubscriptionUpdater update starting via Service: $subId")
 
             if (subId.isNullOrEmpty()) {
+                DiagnosticLogger.warning("SCHEDULER", "UpdateTask stopped reason=missing_subscription_id")
                 LogUtil.w(AppConfig.TAG, "SubscriptionUpdater: missing subId in worker input")
                 return Result.success()
             }
@@ -229,6 +251,15 @@ object SubscriptionUpdater {
                     url = subscription?.url.orEmpty()
                 )
             ) {
+                val reason = when {
+                    selectedSubscriptionId.isBlank() -> "no_subscription_selected"
+                    selectedSubscriptionId != subId -> "selected_subscription_changed"
+                    subscription == null -> "subscription_record_missing"
+                    subscription.autoUpdate.not() -> "auto_update_disabled"
+                    subscription.url.isEmpty() -> "subscription_url_empty"
+                    else -> "schedule_gate_rejected"
+                }
+                DiagnosticLogger.warning("SCHEDULER", "UpdateTask skipped subId=$subId reason=$reason selectedSubId=$selectedSubscriptionId")
                 cancelOne(applicationContext, subId)
                 LogUtil.i(
                     AppConfig.TAG,
@@ -237,8 +268,10 @@ object SubscriptionUpdater {
                 return Result.success()
             }
 
+            DiagnosticLogger.record("SCHEDULER", "UpdateTask eligible subId=$subId; resetting next timer before dispatching update service")
             updateLastUpdatedAndReschedule(applicationContext, subId)
 
+            DiagnosticLogger.record("SCHEDULER", "dispatching selected-only subscription update request subId=$subId forcedUpdate=true")
             MessageHelper.sendMsg2SubscriptionService(
                 applicationContext,
                 SubscriptionUpdateMessage(
@@ -248,6 +281,7 @@ object SubscriptionUpdater {
                     selectedOnly = true
                 )
             )
+            DiagnosticLogger.record("SCHEDULER", "UpdateTask dispatched update request subId=$subId; worker finished (service work continues asynchronously)")
 
             return Result.success()
         }
