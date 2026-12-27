@@ -315,12 +315,6 @@
     <string name="summary_pref_tg_group">Join the Telegram group</string>
     <string name="toast_tg_app_not_found">Telegram app not found</string>
     <string name="title_qr_code">QR code</string>
-
-    <string name="title_logcat" translatable="false">Logcat</string>
-    <string name="logcat_share">Share log</string>
-    <string name="acc_copy_log">Copy log</string>
-    <string name="acc_clear_log">Clear log</string>
-    <string name="acc_share_log">Share log</string>
     <string name="title_about">About</string>
     <string name="about_description">An Android VPN client for AristaPanel subscriptions, powered by Xray.</string>
     <string name="about_developer">Developer: Arista Team</string>
@@ -586,4 +580,9 @@
     <string name="subscription_cycle_interval">Runs every 15 minutes while enabled.</string>
     <string name="preset_options_count">%1$d options</string>
     <string name="preset_options_scroll_hint">Swipe up or down to see more options</string>
+    <string name="title_logcat" translatable="false">Logcat</string>
+    <string name="logcat_share">Share log</string>
+    <string name="acc_copy_log">Copy log</string>
+    <string name="acc_clear_log">Clear log</string>
+    <string name="acc_share_log">Share log</string>
 </resources>
