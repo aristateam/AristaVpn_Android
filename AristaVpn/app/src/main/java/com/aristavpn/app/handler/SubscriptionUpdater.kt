@@ -138,6 +138,7 @@ object SubscriptionUpdater {
             !subscription.enabled || subscription.url.isBlank()
         ) {
             DiagnosticLogger.warning("SCHEDULER", "15-minute cycle start rejected subId=$subId selectedSubId=$selectedId reason=subscription_not_eligible")
+            stopSelectedCycle(context)
             return
         }
 
