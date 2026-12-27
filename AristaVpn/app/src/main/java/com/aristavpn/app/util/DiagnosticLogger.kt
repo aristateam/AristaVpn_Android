@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Process
 import android.util.Log
 import java.io.File
-import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
@@ -86,7 +85,15 @@ object DiagnosticLogger {
     fun clear(context: Context) {
         try {
             synchronized(lock) {
-                FileOutputStream(File(context.applicationContext.filesDir, FILE_NAME), false).use { }
+                RandomAccessFile(File(context.applicationContext.filesDir, FILE_NAME), "rw").use { output ->
+                    val channel = output.channel
+                    val fileLock = channel.lock()
+                    try {
+                        channel.truncate(0)
+                    } finally {
+                        fileLock.release()
+                    }
+                }
             }
             record("LOGCAT", "Diagnostic journal cleared by user")
         } catch (error: Exception) {
