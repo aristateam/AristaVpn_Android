@@ -33,6 +33,10 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
 
     private var allLogs: List<String> = emptyList()
 
+    init {
+        loadLogcat()
+    }
+
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
