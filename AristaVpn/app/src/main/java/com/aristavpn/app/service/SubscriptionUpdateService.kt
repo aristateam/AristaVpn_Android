@@ -301,7 +301,13 @@ class SubscriptionUpdateService : Service() {
         // The daemon receiver exists only while a core service is active. Restarting through
         // its normal control message switches a running VPN/proxy/root session without starting
         // a stopped service.
-        MessageHelper.sendMsg2Service(this, AppConfig.MSG_STATE_RESTART, "")
+        MessageHelper.sendMsg2ServiceForResult(this, AppConfig.MSG_STATE_RESTART, "") { handled ->
+            if (handled) {
+                DiagnosticLogger.record("BEST_NODE", "restart request acknowledged by active core-service receiver; restart was accepted")
+            } else {
+                DiagnosticLogger.warning("BEST_NODE", "restart request was not handled because no active core-service receiver acknowledged it; VPN/core was not started by this operation")
+            }
+        }
     }
 
     private suspend fun testSubscriptionServers(sub: SubscriptionCache) {
