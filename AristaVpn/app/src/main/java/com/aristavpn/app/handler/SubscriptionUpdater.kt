@@ -276,11 +276,9 @@ object SubscriptionUpdater {
     }
 
     fun stopSelectedCycle(context: Context = AristaVpnApplication.application) {
+        // Stop only the 15-minute automation. Do not stop the shared update service:
+        // a 30-minute subscription update may be running independently.
         disableSelectedCycle(context)
-        MessageHelper.sendMsg2SubscriptionService(
-            context,
-            SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_CANCEL, false)
-        )
         LogUtil.i(AppConfig.TAG, "Selected subscription cycle stopped")
     }
 
@@ -334,7 +332,8 @@ object SubscriptionUpdater {
                         KEY_SELECTED_CYCLE_RECONNECT_IF_RUNNING,
                         false
                     ),
-                    selectedOnly = true
+                    selectedOnly = true,
+                    realDelayOnly = true
                 )
             )
             return Result.success()
@@ -374,6 +373,14 @@ object SubscriptionUpdater {
                 LogUtil.i(
                     AppConfig.TAG,
                     "SubscriptionUpdater: skipped stale/non-selected worker for $subId"
+                )
+                return Result.success()
+            }
+
+            if (!isSelectedCycleEnabled()) {
+                LogUtil.i(
+                    AppConfig.TAG,
+                    "SubscriptionUpdater: skipped 30-minute auto-update because Start-controlled automation is OFF subId=$subId"
                 )
                 return Result.success()
             }
