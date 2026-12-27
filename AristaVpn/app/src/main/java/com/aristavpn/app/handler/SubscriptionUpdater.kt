@@ -218,7 +218,8 @@ object SubscriptionUpdater {
 
     /**
      * Starts an immediate update-and-test run, then repeats it every 15 minutes for exactly
-     * the currently selected subscription. The cycle never starts the VPN service.
+     * the currently selected subscription. The scheduler itself does not start the VPN service;
+     * after a successful batch, the subscription service applies the fastest tested profile.
      */
     fun startSelectedCycle(context: Context = AristaVpnApplication.application, subId: String) {
         val currentlySelectedId =
