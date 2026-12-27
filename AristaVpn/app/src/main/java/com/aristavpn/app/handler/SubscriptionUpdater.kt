@@ -243,9 +243,17 @@ object SubscriptionUpdater {
     fun clearLegacySelectedCycle(context: Context = AristaVpnApplication.application) {
         MmkvManager.encodeSettings(LEGACY_SELECTED_CYCLE_ENABLED_KEY, false)
         MmkvManager.encodeSettings(LEGACY_SELECTED_CYCLE_SUB_ID_KEY, "")
-        RemoteWorkManager.getInstance(context).cancelUniqueWork(LEGACY_SELECTED_CYCLE_WORK_NAME)
+        DiagnosticLogger.record("SCHEDULER", "legacy 15-minute selected-subscription cycle cancellation requested workName=$LEGACY_SELECTED_CYCLE_WORK_NAME")
+        val cancellation = RemoteWorkManager.getInstance(context).cancelUniqueWork(LEGACY_SELECTED_CYCLE_WORK_NAME)
+        cancellation.addListener({
+            try {
+                cancellation.get()
+                DiagnosticLogger.record("SCHEDULER", "legacy 15-minute selected-subscription cycle cancellation confirmed workName=$LEGACY_SELECTED_CYCLE_WORK_NAME")
+            } catch (error: Exception) {
+                DiagnosticLogger.failure("SCHEDULER", "legacy selected-subscription cycle cancellation failed workName=$LEGACY_SELECTED_CYCLE_WORK_NAME", error)
+            }
+        }, ContextCompat.getMainExecutor(context))
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: cleared legacy selected-subscription cycle")
-        DiagnosticLogger.record("SCHEDULER", "legacy 15-minute selected-subscription cycle cancelled; this code path is intentionally disabled")
     }
 
     /**
