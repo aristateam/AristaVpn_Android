@@ -44,6 +44,11 @@ import libv2ray.ProcessFinder
 import java.lang.ref.SoftReference
 import java.net.InetSocketAddress
 
+internal fun shouldApplySelectedProfile(
+    coreRunning: Boolean,
+    runningProfileMatchesSelection: Boolean,
+): Boolean = !coreRunning || !runningProfileMatchesSelection
+
 object CoreServiceManager {
 
     private val coreController: CoreController = CoreNativeManager.newCoreController(CoreCallback())
@@ -497,6 +502,39 @@ object CoreServiceManager {
                 AppConfig.MSG_STATE_STOP -> {
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Stop service")
                     serviceControl.stopService()
+                }
+
+                AppConfig.MSG_STATE_APPLY_SELECTED_SERVER -> {
+                    val selectedGuid = MmkvManager.getSelectServer().orEmpty()
+                    val selectedConfig = MmkvManager.decodeServerConfig(selectedGuid)
+                    if (selectedGuid.isBlank() || selectedConfig == null) {
+                        LogUtil.w(AppConfig.TAG, "StartCore-Manager: selected profile is unavailable")
+                        return
+                    }
+
+                    // Acknowledge only when the daemon can handle the request. The task
+                    // process starts the service itself if no daemon receiver is alive.
+                    if (isOrderedBroadcast) resultCode = Activity.RESULT_OK
+
+                    val runningProfileMatchesSelection =
+                        currentConfig?.duplicateIdentity() == selectedConfig.duplicateIdentity()
+                    if (!shouldApplySelectedProfile(isRunning(), runningProfileMatchesSelection)) {
+                        LogUtil.i(AppConfig.TAG, "StartCore-Manager: selected profile is already running")
+                        return
+                    }
+
+                    val pendingResult = goAsync()
+                    CoroutineScope(Dispatchers.Default).launch {
+                        try {
+                            if (isRunning()) {
+                                serviceControl.stopService()
+                                delay(500L)
+                            }
+                            LauncherManager.startService(serviceControl.getService(), selectedGuid)
+                        } finally {
+                            pendingResult.finish()
+                        }
+                    }
                 }
 
                 AppConfig.MSG_STATE_RESTART -> {
