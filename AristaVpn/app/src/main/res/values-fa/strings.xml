@@ -314,7 +314,12 @@
     <string name="summary_pref_tg_group">عضویت در گروه تلگرام</string>
     <string name="toast_tg_app_not_found">برنامه تلگرام پیدا نشد</string>
     <string name="title_qr_code">کد QR</string>
-    <string name="title_about">درباره</string>
+
+    <string name="title_logcat" translatable="false">Logcat</string>
+    <string name="logcat_share">اشتراک‌گذاری گزارش</string>
+    <string name="acc_copy_log">کپی گزارش</string>
+    <string name="acc_clear_log">پاک کردن گزارش</string>
+    <string name="acc_share_log">اشتراک‌گذاری گزارش</string>    <string name="title_about">درباره</string>
     <string name="title_tg_channel">کانال تلگرام</string>
 
     <string name="title_pref_auto_update_subscription">به‌ روزرسانی خودکار اشتراک ها</string>
