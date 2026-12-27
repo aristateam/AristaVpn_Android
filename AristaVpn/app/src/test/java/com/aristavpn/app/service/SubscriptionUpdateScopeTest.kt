@@ -40,4 +40,34 @@ class SubscriptionUpdateScopeTest {
             ),
         )
     }
+
+    @Test
+    fun selectsTheServerWithTheLowestSuccessfulRealDelay() {
+        assertEquals(
+            "fastest",
+            resolveBestTestedServer(
+                serverGuids = listOf("slow", "invalid", "untested", "fastest"),
+                delayForGuid = { guid ->
+                    when (guid) {
+                        "slow" -> 180L
+                        "invalid" -> -1L
+                        "untested" -> 0L
+                        "fastest" -> 42L
+                        else -> null
+                    }
+                },
+            ),
+        )
+    }
+
+    @Test
+    fun returnsNoBestServerWhenThereIsNoSuccessfulRealDelay() {
+        assertEquals(
+            null,
+            resolveBestTestedServer(
+                serverGuids = listOf("invalid", "untested"),
+                delayForGuid = { guid -> if (guid == "invalid") -1L else 0L },
+            ),
+        )
+    }
 }
