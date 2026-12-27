@@ -521,10 +521,16 @@ object CoreServiceManager {
                 }
 
                 AppConfig.MSG_STATE_RESTART -> {
-                    DiagnosticLogger.record("CORE_RESTART", "active receiver accepted restart request coreRunning=${isRunning()} selectedGuid=${MmkvManager.getSelectServer()}")
+                    val coreRunning = isRunning()
+                    if (!coreRunning) {
+                        DiagnosticLogger.warning("CORE_RESTART", "restart request rejected reason=core_not_running selectedGuid=${MmkvManager.getSelectServer()}; VPN/core will not be started by best-node selection")
+                        if (isOrderedBroadcast) resultCode = Activity.RESULT_CANCELED
+                        return
+                    }
+                    DiagnosticLogger.record("CORE_RESTART", "active receiver accepted restart request coreRunning=true selectedGuid=${MmkvManager.getSelectServer()}")
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Restart service")
-                    // The UI and daemon run in separate processes, so acknowledge the active
-                    // daemon before stopping it instead of relying on possibly stale UI state.
+                    // The UI and daemon run in separate processes, so acknowledge only an actually
+                    // running core before stopping it instead of relying on possibly stale UI state.
                     if (isOrderedBroadcast) resultCode = Activity.RESULT_OK
 
                     val pendingResult = goAsync()
