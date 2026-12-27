@@ -12,6 +12,8 @@ import androidx.work.multiprocess.RemoteWorkManager
 import androidx.work.workDataOf
 import com.aristavpn.app.AristaVpnApplication
 import com.aristavpn.app.AppConfig
+import com.aristavpn.app.dto.SubscriptionUpdateMessage
+import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.util.LogUtil
 import com.aristavpn.app.util.DiagnosticLogger
 import java.util.concurrent.TimeUnit
@@ -21,8 +23,10 @@ internal fun shouldScheduleSubscriptionAutoUpdate(
     selectedSubscriptionId: String,
     autoUpdate: Boolean,
     url: String,
+    enabled: Boolean = true,
 ): Boolean =
-    selectedSubscriptionId.isNotBlank() &&
+    enabled &&
+        selectedSubscriptionId.isNotBlank() &&
         subscriptionId == selectedSubscriptionId &&
         autoUpdate &&
         url.isNotEmpty()
@@ -127,12 +131,14 @@ object SubscriptionUpdater {
                 subscriptionId = subId,
                 selectedSubscriptionId = selectedSubscriptionId,
                 autoUpdate = subItem.autoUpdate,
-                url = subItem.url
+                url = subItem.url,
+                enabled = subItem.enabled
             )
         ) {
             val reason = when {
                 selectedSubscriptionId.isBlank() -> "no_subscription_selected"
                 subId != selectedSubscriptionId -> "not_selected"
+                !subItem.enabled -> "subscription_disabled"
                 !subItem.autoUpdate -> "auto_update_disabled"
                 subItem.url.isEmpty() -> "subscription_url_empty"
                 else -> "unknown_schedule_gate"
@@ -263,13 +269,16 @@ object SubscriptionUpdater {
                     subscriptionId = subId,
                     selectedSubscriptionId = selectedSubscriptionId,
                     autoUpdate = subscription?.autoUpdate == true,
-                    url = subscription?.url.orEmpty()
+                    url = subscription?.url.orEmpty(),
+                    enabled = subscription?.enabled == true
                 )
             ) {
                 val reason = when {
                     selectedSubscriptionId.isBlank() -> "no_subscription_selected"
                     selectedSubscriptionId != subId -> "selected_subscription_changed"
                     subscription == null -> "subscription_record_missing"
+                    subscription == null -> "subscription_record_missing"
+                    !subscription.enabled -> "subscription_disabled"
                     subscription.autoUpdate.not() -> "auto_update_disabled"
                     subscription.url.isEmpty() -> "subscription_url_empty"
                     else -> "schedule_gate_rejected"
