@@ -28,6 +28,7 @@ import com.aristavpn.app.handler.SettingsManager
 import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.helper.QRCodeScanContract
 import com.aristavpn.app.ui.mobile.AboutActivity
+import com.aristavpn.app.ui.mobile.LogcatActivity
 import com.aristavpn.app.ui.mobile.PerAppProxyActivity
 import com.aristavpn.app.ui.mobile.RoutingSettingActivity
 import com.aristavpn.app.ui.mobile.SettingsActivity
@@ -169,6 +170,7 @@ open class MainActivity : HelperBaseComponentActivity() {
             MainDestination.Routing -> Intent(this, RoutingSettingActivity::class.java)
             MainDestination.UserAssets -> Intent(this, UserAssetActivity::class.java)
             MainDestination.Settings -> Intent(this, SettingsActivity::class.java)
+            MainDestination.Logcat -> Intent(this, LogcatActivity::class.java)
             MainDestination.About -> Intent(this, AboutActivity::class.java)
         }
         settingsActivityLauncher.launch(intent)
