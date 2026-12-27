@@ -861,7 +861,7 @@ class MainViewModel(
     }
 
     fun stopSelectedSubscriptionCycle() {
-        SubscriptionUpdater.disableSelectedCycle(app)
+        SubscriptionUpdater.stopSelectedCycle(app)
         _uiState.update { it.copy(isSubscriptionCycleRunning = false) }
     }
 
