@@ -246,6 +246,8 @@ class MainViewModel(
                 } else {
                     toastError(R.string.toast_services_failure)
                 }
+                SubscriptionUpdater.stopSelectedCycle(app)
+                _uiState.update { it.copy(isSubscriptionCycleRunning = false) }
                 updateRunningState(false)
             }
 
