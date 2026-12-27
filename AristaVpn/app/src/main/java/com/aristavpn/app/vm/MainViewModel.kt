@@ -853,9 +853,20 @@ class MainViewModel(
         }
     }
 
-    fun toggleSelectedSubscriptionCycle() {
+    fun startSelectedSubscriptionCycle(subscriptionId: String) {
+        SubscriptionUpdater.startSelectedCycle(app, subscriptionId, reconnectIfRunning = true)
+        _uiState.update {
+            it.copy(isSubscriptionCycleRunning = isSelectedCycleActiveFor(subscriptionId))
+        }
+    }
+
+    fun stopSelectedSubscriptionCycle() {
         SubscriptionUpdater.disableSelectedCycle(app)
         _uiState.update { it.copy(isSubscriptionCycleRunning = false) }
+    }
+
+    fun toggleSelectedSubscriptionCycle() {
+        stopSelectedSubscriptionCycle()
     }
 
     private fun isSelectedCycleActiveFor(groupId: String): Boolean =
