@@ -79,6 +79,7 @@ class SubscriptionUpdateService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        DiagnosticLogger.record("SUBSCRIPTION_SERVICE", "onDestroy activeWorkers=${activeWorkers.size} runningTasks=${runningTasks.get()}; cancelling remaining workers")
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService is being destroyed")
         val snapshot = ArrayList(activeWorkers)
         snapshot.forEach { it.cancel() }
@@ -225,7 +226,10 @@ class SubscriptionUpdateService : Service() {
                     titleResId = R.string.title_del_invalid_config,
                     content = subItem.remarks
                 )
+                val beforeCount = MmkvManager.decodeServerList(subId).size
                 AristaVpnConfigManager.removeInvalidServer(subId)
+                val afterCount = MmkvManager.decodeServerList(subId).size
+                DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "remove-invalid completed subId=$subId removed=${beforeCount - afterCount} remaining=$afterCount")
             }
             val autoSort = MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, true)
             DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "sort phase decision subId=$subId enabled=$autoSort")
@@ -237,6 +241,7 @@ class SubscriptionUpdateService : Service() {
                     content = subItem.remarks
                 )
                 AristaVpnConfigManager.sortByTestResultsForSub(subId)
+                DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "sort completed subId=$subId serverCount=${MmkvManager.decodeServerList(subId).size}")
             }
 
             selectBestTestedServer(subId)
@@ -277,7 +282,9 @@ class SubscriptionUpdateService : Service() {
         }
 
         // Re-check immediately before committing in case the user changed subscriptions during testing.
-        if (MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty() != subId) {
+        val selectedAgain = MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+        if (selectedAgain != subId) {
+            DiagnosticLogger.warning("BEST_NODE", "selection commit aborted targetSubId=$subId currentSelectedSubId=$selectedAgain reason=subscription_changed_during_selection")
             return
         }
 
