@@ -61,6 +61,25 @@ object LauncherManager {
         MessageHelper.sendMsg2Service(context, AppConfig.MSG_STATE_RESTART, "")
     }
 
+    /**
+     * Applies the persisted selected profile in the daemon process.
+     * The daemon avoids restarting an already-running identical profile, starts a stopped
+     * service, or restarts a running service whose profile differs. If no daemon is alive,
+     * start the selected profile from this foreground task service.
+     */
+    fun applySelectedServerOrStart(context: Context, guid: String) {
+        MmkvManager.setSelectServer(guid)
+        MessageHelper.sendMsg2ServiceForResult(
+            context,
+            AppConfig.MSG_STATE_APPLY_SELECTED_SERVER,
+            ""
+        ) { handled ->
+            if (!handled) {
+                startService(context, guid)
+            }
+        }
+    }
+
     /** Restarts the active daemon, or delegates to the caller's permission-aware start flow. */
     fun restartServiceOrStart(context: Context, startIfStopped: () -> Unit) {
         MessageHelper.sendMsg2ServiceForResult(context, AppConfig.MSG_STATE_RESTART, "") { handled ->
