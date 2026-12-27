@@ -7,7 +7,8 @@ import android.os.IBinder
 import com.aristavpn.app.AppConfig
 import com.aristavpn.app.R
 import com.aristavpn.app.core.CoreNativeManager
-import com.aristavpn.app.core.CoreServiceManager
+import android.net.VpnService
+import com.aristavpn.app.core.LauncherManager
 import com.aristavpn.app.dto.RealPingEvent
 import com.aristavpn.app.dto.SubscriptionUpdateMessage
 import com.aristavpn.app.dto.entities.SubscriptionCache
@@ -17,6 +18,7 @@ import com.aristavpn.app.handler.AristaVpnConfigManager
 import com.aristavpn.app.handler.AppLocaleManager
 import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.SubscriptionUpdater
+import com.aristavpn.app.handler.SettingsManager
 import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.helper.NotificationHelper
 import com.aristavpn.app.util.LogUtil
@@ -45,6 +47,11 @@ internal fun resolveSubscriptionUpdateTargets(
     if (currentlySelectedId.isBlank()) return emptyList()
     return distinctRequested.filter { it == currentlySelectedId }
 }
+
+internal fun shouldRunSelectedSubscriptionPostUpdateActions(
+    selectedOnly: Boolean,
+    autoTestAfterUpdate: Boolean,
+): Boolean = selectedOnly && autoTestAfterUpdate
 
 class SubscriptionUpdateService : Service() {
 
@@ -257,7 +264,13 @@ class SubscriptionUpdateService : Service() {
             return
         }
 
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)) {
+        if (shouldRunSelectedSubscriptionPostUpdateActions(
+                selectedOnly = selectedOnly,
+                autoTestAfterUpdate = MmkvManager.decodeSettingsBool(
+                    AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true
+                )
+            )
+        ) {
             testSubscriptionServers(sub, selectedOnly)
 
             if (selectedOnly &&
@@ -342,9 +355,18 @@ class SubscriptionUpdateService : Service() {
         MmkvManager.setSelectServer(bestGuid)
         LogUtil.i(AppConfig.TAG, "Selected fastest tested server for $subId: $bestGuid")
 
-        // Do not start or wake a stopped VPN service. Restart only an already-running core.
-        if (CoreServiceManager.isRunning()) {
-            MessageHelper.sendMsg2Service(this, AppConfig.MSG_STATE_RESTART, "")
+        // Apply the selected profile through the daemon. If it is already running,
+        // restart it; otherwise start the configured run mode after the best profile is saved.
+        // Android requires the VPN permission to have been granted previously for background start.
+        if (SettingsManager.isVpnMode() && VpnService.prepare(this) != null) {
+            LogUtil.w(
+                AppConfig.TAG,
+                "Best node selected for $subId, but VPN permission is required before auto-connect"
+            )
+        } else {
+            LauncherManager.restartServiceOrStart(this) {
+                LauncherManager.startService(this, bestGuid)
+            }
         }
     }
 
