@@ -54,6 +54,31 @@ class SubscriptionUpdaterScopeTest {
         )
     }
 
+
+    @Test
+    fun selectedCycleRunsConfiguredPostUpdateActions() {
+        assertTrue(shouldRunSelectedSubscriptionPostUpdateActions(
+            selectedOnly = true,
+            autoTestAfterUpdate = true
+        ))
+    }
+
+    @Test
+    fun standardSubscriptionUpdatesDoNotRunRealDelayBatch() {
+        assertFalse(shouldRunSelectedSubscriptionPostUpdateActions(
+            selectedOnly = false,
+            autoTestAfterUpdate = true
+        ))
+    }
+
+    @Test
+    fun selectedCycleRespectsDisabledAutoTestSetting() {
+        assertFalse(shouldRunSelectedSubscriptionPostUpdateActions(
+            selectedOnly = true,
+            autoTestAfterUpdate = false
+        ))
+    }
+
     @Test
     fun rejectsSubscriptionsWithoutAUrl() {
         assertFalse(
