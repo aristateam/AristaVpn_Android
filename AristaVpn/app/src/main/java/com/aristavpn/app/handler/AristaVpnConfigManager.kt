@@ -497,6 +497,10 @@ object AristaVpnConfigManager {
                 || TextUtils.isEmpty(it.subscription.remarks)
                 || TextUtils.isEmpty(it.subscription.url)
             ) {
+                DiagnosticLogger.warning(
+                    "SUBSCRIPTION_HTTP",
+                    "download skipped reason=required_subscription_field_missing subIdPresent=${it.guid.isNotEmpty()} namePresent=${it.subscription.remarks.isNotEmpty()} urlPresent=${it.subscription.url.isNotEmpty()}"
+                )
                 return SubscriptionUpdateResult(skipCount = 1)
             }
 
