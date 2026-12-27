@@ -57,6 +57,7 @@ class SubscriptionUpdateService : Service() {
 
     // manage active batch workers so each batch is independent and cancellable
     private val activeWorkers = Collections.synchronizedList(mutableListOf<RealPingWorkerService>())
+    private val activeCycleWorkers = Collections.synchronizedList(mutableListOf<RealPingWorkerService>())
     private val subscriptionMutexes = ConcurrentHashMap<String, Mutex>()
 
     private val updateSemaphore = Semaphore(2)
@@ -98,6 +99,14 @@ class SubscriptionUpdateService : Service() {
             AppConfig.MSG_SUB_UPDATE_CANCEL -> {
                 NotificationHelper.stopForeground(this)
                 stopSelf(startId)
+            }
+
+            AppConfig.MSG_SUB_UPDATE_CYCLE_CANCEL -> {
+                ArrayList(activeCycleWorkers).forEach { it.cancel() }
+                if (runningTasks.get() == 0 && activeWorkers.isEmpty()) {
+                    NotificationHelper.stopForeground(this)
+                    stopSelf(startId)
+                }
             }
 
             else -> {
@@ -151,10 +160,14 @@ class SubscriptionUpdateService : Service() {
                                 val subItem = MmkvManager.decodeSubscription(subId)
                                 if (subItem == null || !subItem.enabled || subItem.url.isBlank()) {
                                     LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService: skipped Real Delay cycle for invalid subscription subId=$subId")
+                                } else if (!SubscriptionUpdater.isSelectedCycleEnabled() ||
+                                    SubscriptionUpdater.selectedCycleSubscriptionId() != subId
+                                ) {
+                                    LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: skipped inactive or stale 15-minute cycle subId=$subId")
                                 } else if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)) {
                                     LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: skipped 15-minute Real Delay cycle because auto-test setting is OFF")
                                 } else {
-                                    testSubscriptionServers(SubscriptionCache(subId, subItem))
+                                    testSubscriptionServers(SubscriptionCache(subId, subItem), cycleOnly = true)
                                     if (message.reconnectIfRunning) {
                                         reconnectToBestTestedServer(subId)
                                     }
@@ -293,7 +306,7 @@ class SubscriptionUpdateService : Service() {
         MessageHelper.sendMsg2Service(this, AppConfig.MSG_STATE_RESTART, "")
     }
 
-    private suspend fun testSubscriptionServers(sub: SubscriptionCache) {
+    private suspend fun testSubscriptionServers(sub: SubscriptionCache, cycleOnly: Boolean = false) {
         val subId = sub.guid
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: starting test phase for ${sub.subscription.remarks}")
         showNotification(
@@ -316,11 +329,13 @@ class SubscriptionUpdateService : Service() {
                 onEvent = { event ->
                     handleWorkerEvent(event, sub.subscription.remarks) {
                         activeWorkers.remove(worker)
+                        activeCycleWorkers.remove(worker)
                         deferred.complete(Unit)
                     }
                 }
             )
             activeWorkers.add(worker)
+            if (cycleOnly) activeCycleWorkers.add(worker)
             worker.start()
             deferred.await()
             LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: test phase finished for ${sub.subscription.remarks}")
