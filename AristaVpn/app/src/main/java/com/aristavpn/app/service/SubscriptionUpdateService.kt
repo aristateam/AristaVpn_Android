@@ -204,10 +204,12 @@ class SubscriptionUpdateService : Service() {
         )
 
         val updateEnabled = forcedUpdate || MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, true)
+        var downloadSucceeded: Boolean? = null
         DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "download phase decision subId=$subId enabled=$updateEnabled forced=$forcedUpdate")
         if (updateEnabled) {
             val updateResult = AristaVpnConfigManager.updateConfigViaSub(sub)
-            DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "download phase completed subId=$subId result=$updateResult")
+            downloadSucceeded = updateResult.successCount > 0
+            DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "download phase completed subId=$subId result=$updateResult successful=$downloadSucceeded")
         } else {
             DiagnosticLogger.warning("SUBSCRIPTION_UPDATE", "download phase skipped subId=$subId reason=update_subscription_setting_off")
         }
@@ -215,6 +217,11 @@ class SubscriptionUpdateService : Service() {
         val autoTestEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)
         DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "Real Delay phase decision subId=$subId enabled=$autoTestEnabled")
         if (autoTestEnabled) {
+            when (downloadSucceeded) {
+                false -> DiagnosticLogger.warning("SUBSCRIPTION_UPDATE", "download failed subId=$subId; Real Delay will still test the currently stored profiles, not newly downloaded profiles")
+                null -> DiagnosticLogger.warning("SUBSCRIPTION_UPDATE", "subscription download was disabled; Real Delay will test the currently stored profiles")
+                true -> DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "Real Delay will test profiles from the successful subscription update subId=$subId")
+            }
             testSubscriptionServers(sub)
 
             val autoRemoveInvalid = MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)
@@ -265,8 +272,9 @@ class SubscriptionUpdateService : Service() {
             return
         }
 
+        val testedServerGuids = MmkvManager.decodeServerList(subId)
         val bestGuid = resolveBestTestedServer(
-            serverGuids = MmkvManager.decodeServerList(subId),
+            serverGuids = testedServerGuids,
             delayForGuid = { guid ->
                 if (MmkvManager.decodeServerConfig(guid) == null) {
                     null
@@ -275,6 +283,7 @@ class SubscriptionUpdateService : Service() {
                 }
             }
         )
+        DiagnosticLogger.record("BEST_NODE", "evaluated subId=$subId candidateCount=${testedServerGuids.size} bestGuid=$bestGuid bestDelayMs=${bestGuid?.let { MmkvManager.decodeServerAffiliationInfo(it)?.testDelayMillis }}")
         if (bestGuid.isNullOrBlank()) {
             DiagnosticLogger.warning("BEST_NODE", "selection skipped subId=$subId reason=no_successful_positive_real_delay")
             LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService: no successful Real Delay result for $subId")
@@ -357,6 +366,7 @@ class SubscriptionUpdateService : Service() {
                     titleResId = R.string.title_real_ping_all_server,
                     content = notificationText
                 )
+                DiagnosticLogger.record("REAL_DELAY", "progress sub=$remarks completed=${event.text}")
                 LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: ${event.text} in $remarks")
             }
 
