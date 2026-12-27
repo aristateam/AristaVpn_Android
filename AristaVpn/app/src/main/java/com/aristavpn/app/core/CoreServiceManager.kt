@@ -92,6 +92,7 @@ object CoreServiceManager {
     fun startCoreLoop(vpnInterface: ParcelFileDescriptor?): Boolean {
         DiagnosticLogger.record("CORE_LIFECYCLE", "startCoreLoop requested vpnInterfacePresent=${vpnInterface != null} selectedGuid=${MmkvManager.getSelectServer()}")
         if (isRunning()) {
+            DiagnosticLogger.warning("CORE_LIFECYCLE", "core start request ignored reason=already_running")
             LogUtil.w(AppConfig.TAG, "StartCore-Manager: Core already running")
             return false
         }
@@ -161,8 +162,10 @@ object CoreServiceManager {
         coreController.startLoop(result.content, tunFd)
 
         if (!isRunning()) {
+            DiagnosticLogger.failure("CORE_LIFECYCLE", "coreController.startLoop returned but isRunning=false selectedGuid=$guid")
             error("Core failed to start")
         }
+        DiagnosticLogger.record("CORE_LIFECYCLE", "core is running selectedGuid=$guid server=${config.remarks}")
 
         if (browserDialer != null) {
             browserDialer!!.stop()
@@ -210,7 +213,9 @@ object CoreServiceManager {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     coreController.stopLoop()
+                    DiagnosticLogger.record("CORE_LIFECYCLE", "coreController.stopLoop completed")
                 } catch (e: Exception) {
+                    DiagnosticLogger.failure("CORE_LIFECYCLE", "coreController.stopLoop failed", e)
                     LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to stop V2Ray loop", e)
                 }
             }
