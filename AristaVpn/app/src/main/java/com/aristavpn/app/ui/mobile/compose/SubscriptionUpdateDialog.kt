@@ -89,8 +89,9 @@ private fun CompactSettingsSwitchItem(
 fun SubscriptionUpdateDialog(
     updateViewModel: SubscriptionUpdateViewModel = viewModel(),
     selectedGroupId: String,
-    isCycleRunning: Boolean,
-    onToggleCycle: () -> Unit,
+    isCycleRunning: Boolean = false,
+    onToggleCycle: (() -> Unit)? = null,
+    onUpdated: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var updateSubscription by rememberMmkvBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, true)
@@ -195,12 +196,29 @@ fun SubscriptionUpdateDialog(
                         MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
                         MmkvManager.encodeSettings(AppConfig.PREF_AUTO_SORT_AFTER_TEST, autoSortAfterTest)
                         if (selectedSubscription != null) {
-                            onToggleCycle()
+                            if (onToggleCycle != null) {
+                                onToggleCycle()
+                            } else {
+                                // Keep the subscription-settings screen's manual update action.
+                                updateViewModel.updateSubscriptionsMore(
+                                    subIds = listOf(selectedGroupId),
+                                    selectedOnly = true,
+                                    onUpdated = onUpdated
+                                )
+                            }
                         }
                     },
                     enabled = selectedSubscription != null
                 ) {
-                    Text(text = stringResource(if (isCycleRunning) R.string.subscription_cycle_stop else R.string.subscription_cycle_start))
+                    Text(
+                        text = stringResource(
+                            when {
+                                onToggleCycle == null -> R.string.subscription_cycle_update_now
+                                isCycleRunning -> R.string.subscription_cycle_stop
+                                else -> R.string.subscription_cycle_start
+                            }
+                        )
+                    )
                 }
             }
         },
