@@ -58,6 +58,7 @@ class SubscriptionUpdateService : Service() {
     // manage active batch workers so each batch is independent and cancellable
     private val activeWorkers = Collections.synchronizedList(mutableListOf<RealPingWorkerService>())
     private val activeCycleWorkers = Collections.synchronizedList(mutableListOf<RealPingWorkerService>())
+    private val activeCycleCompletions = ConcurrentHashMap<RealPingWorkerService, () -> Unit>()
     private val subscriptionMutexes = ConcurrentHashMap<String, Mutex>()
 
     private val updateSemaphore = Semaphore(2)
@@ -102,7 +103,10 @@ class SubscriptionUpdateService : Service() {
             }
 
             AppConfig.MSG_SUB_UPDATE_CYCLE_CANCEL -> {
-                ArrayList(activeCycleWorkers).forEach { it.cancel() }
+                ArrayList(activeCycleWorkers).forEach { worker ->
+                    worker.cancel()
+                    activeCycleCompletions.remove(worker)?.invoke()
+                }
                 if (runningTasks.get() == 0 && activeWorkers.isEmpty()) {
                     NotificationHelper.stopForeground(this)
                     stopSelf(startId)
@@ -323,19 +327,24 @@ class SubscriptionUpdateService : Service() {
         if (guids.isNotEmpty()) {
             val deferred = CompletableDeferred<Unit>()
             lateinit var worker: RealPingWorkerService
+            val completeWorker: () -> Unit = {
+                activeWorkers.remove(worker)
+                activeCycleWorkers.remove(worker)
+                activeCycleCompletions.remove(worker)
+                deferred.complete(Unit)
+            }
             worker = RealPingWorkerService(
                 context = this,
                 guids = guids,
                 onEvent = { event ->
-                    handleWorkerEvent(event, sub.subscription.remarks) {
-                        activeWorkers.remove(worker)
-                        activeCycleWorkers.remove(worker)
-                        deferred.complete(Unit)
-                    }
+                    handleWorkerEvent(event, sub.subscription.remarks, completeWorker)
                 }
             )
             activeWorkers.add(worker)
-            if (cycleOnly) activeCycleWorkers.add(worker)
+            if (cycleOnly) {
+                activeCycleWorkers.add(worker)
+                activeCycleCompletions[worker] = completeWorker
+            }
             worker.start()
             deferred.await()
             LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: test phase finished for ${sub.subscription.remarks}")
