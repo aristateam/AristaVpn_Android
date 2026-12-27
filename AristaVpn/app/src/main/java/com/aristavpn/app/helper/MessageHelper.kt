@@ -13,6 +13,7 @@ import com.aristavpn.app.dto.TestServiceMessage
 import com.aristavpn.app.service.CoreTestService
 import com.aristavpn.app.service.SubscriptionUpdateService
 import com.aristavpn.app.util.LogUtil
+import com.aristavpn.app.util.DiagnosticLogger
 import java.io.Serializable
 
 object MessageHelper {
@@ -139,6 +140,7 @@ object MessageHelper {
                 }
             }
         } catch (e: Exception) {
+            DiagnosticLogger.failure("SUBSCRIPTION_SERVICE", "failed to dispatch subscription service command key=${message.key} subIds=${message.subIds}", e)
             LogUtil.e(AppConfig.TAG, "Failed to send message to subscription service", e)
         }
     }
