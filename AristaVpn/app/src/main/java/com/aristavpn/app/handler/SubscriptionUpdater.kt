@@ -89,7 +89,10 @@ object SubscriptionUpdater {
      * This is used to reset the periodic timer and prevent rapid rescheduling loops.
      */
     fun updateLastUpdatedAndReschedule(context: Context = AristaVpnApplication.application, subId: String) {
-        val subItem = MmkvManager.decodeSubscription(subId) ?: return
+        val subItem = MmkvManager.decodeSubscription(subId) ?: run {
+            LogUtil.w(AppConfig.TAG, "SubscriptionUpdater.updateLastUpdatedAndReschedule: SKIPPED subId=$subId reason=subscription record not found")
+            return
+        }
         subItem.lastUpdated = System.currentTimeMillis()
         MmkvManager.encodeSubscription(subId, subItem)
         syncOne(context, subId)
@@ -106,7 +109,10 @@ object SubscriptionUpdater {
         subId: String,
         existingWorkPolicy: ExistingPeriodicWorkPolicy
     ) {
-        val subItem = MmkvManager.decodeSubscription(subId) ?: return
+        val subItem = MmkvManager.decodeSubscription(subId) ?: run {
+            LogUtil.w(AppConfig.TAG, "SubscriptionUpdater.scheduleOne: SKIPPED subId=$subId reason=subscription record not found")
+            return
+        }
         val rw = RemoteWorkManager.getInstance(context)
         val selectedSubscriptionId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
@@ -118,9 +124,16 @@ object SubscriptionUpdater {
             )
         ) {
             cancelOne(context, subId)
-            LogUtil.d(
+            val reason = when {
+                !subItem.enabled -> "subscription is disabled"
+                !subItem.autoUpdate -> "automatic subscription update is disabled"
+                subItem.url.isBlank() -> "subscription URL is empty"
+                selectedSubscriptionId != subId -> "subscription is not currently selected"
+                else -> "subscription does not meet scheduling requirements"
+            }
+            LogUtil.w(
                 AppConfig.TAG,
-                "SubscriptionUpdater: cancelled non-selected/disabled task for ${subItem.remarks}"
+                "SubscriptionUpdater.scheduleOne: 30-minute auto-update NOT SCHEDULED sub=${subItem.remarks} subId=$subId reason=$reason"
             )
             return
         }

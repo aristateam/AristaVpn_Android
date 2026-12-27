@@ -483,9 +483,12 @@ object AristaVpnConfigManager {
      * @return Subscription update result.
      */
     fun updateConfigViaSub(it: SubscriptionCache): SubscriptionUpdateResult {
+        val subId = it.guid
+        val remarks = it.subscription.remarks.ifBlank { "(unnamed subscription)" }
         try {
             // Check if disabled
             if (!it.subscription.enabled) {
+                LogUtil.w(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: SKIPPED sub=$remarks subId=$subId reason=subscription is disabled")
                 return SubscriptionUpdateResult(skipCount = 1)
             }
 
@@ -494,15 +497,18 @@ object AristaVpnConfigManager {
                 || TextUtils.isEmpty(it.subscription.remarks)
                 || TextUtils.isEmpty(it.subscription.url)
             ) {
+                LogUtil.w(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: SKIPPED sub=$remarks subId=$subId reason=subscription ID, name, or URL is empty")
                 return SubscriptionUpdateResult(skipCount = 1)
             }
 
             val url = HttpUtil.toIdnUrl(it.subscription.url)
             if (!Utils.isValidUrl(url)) {
+                LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FAILED sub=$remarks subId=$subId stage=URL validation reason=URL is invalid")
                 return SubscriptionUpdateResult(failureCount = 1)
             }
             if (!it.subscription.allowInsecureUrl) {
                 if (!Utils.isValidSubUrl(url)) {
+                    LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FAILED sub=$remarks subId=$subId stage=URL validation reason=URL scheme is not permitted")
                     return SubscriptionUpdateResult(failureCount = 1)
                 }
             }
@@ -538,7 +544,7 @@ object AristaVpnConfigManager {
                     captureUsageInfo
                 )
             } catch (e: Exception) {
-                LogUtil.e(AppConfig.ARISTA_PACKAGE, "Update subscription: proxy not ready or other error", e)
+                LogUtil.w(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: proxy-assisted fetch failed sub=$remarks subId=$subId; retrying direct request", e)
                 ""
             }
             if (configText.isEmpty()) {
@@ -552,11 +558,12 @@ object AristaVpnConfigManager {
                         captureUsageInfo
                     )
                 } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "Update subscription: Failed to get URL content with user agent", e)
+                    LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: direct HTTP fetch failed sub=$remarks subId=$subId", e)
                     ""
                 }
             }
             if (configText.isEmpty()) {
+                LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FAILED sub=$remarks subId=$subId stage=HTTP fetch reason=empty response or both requests failed")
                 return SubscriptionUpdateResult(failureCount = 1)
             }
 
@@ -566,17 +573,17 @@ object AristaVpnConfigManager {
                 // Replaced on every successful update so the box disappears if the panel stops sending the headers.
                 it.subscription.usageInfo = usageInfo
                 MmkvManager.encodeSubscription(it.guid, it.subscription)
-                LogUtil.i(AppConfig.TAG, "Subscription updated: ${it.subscription.remarks}, $count configs")
+                LogUtil.i(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: SUCCESS sub=$remarks subId=$subId importedConfigs=$count")
                 return SubscriptionUpdateResult(
                     configCount = count,
                     successCount = 1
                 )
             } else {
-                // Got response but no valid configs parsed
+                LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FAILED sub=$remarks subId=$subId stage=config parsing reason=no valid configurations parsed")
                 return SubscriptionUpdateResult(failureCount = 1)
             }
         } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to update config via subscription", e)
+            LogUtil.e(AppConfig.TAG, "AristaVpnConfigManager.updateConfigViaSub: FAILED sub=$remarks subId=$subId", e)
             return SubscriptionUpdateResult(failureCount = 1)
         }
     }

@@ -165,6 +165,9 @@
         
         
         <activity
+            android:name=".ui.mobile.LogcatActivity"
+            android:exported="false" />
+        <activity
             android:name=".ui.mobile.RoutingSettingActivity"
             android:exported="false" />
         <activity

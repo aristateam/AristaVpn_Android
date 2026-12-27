@@ -2,6 +2,7 @@ package com.aristavpn.app.service
 
 import android.content.Context
 import com.aristavpn.app.core.CoreConfigManager
+import com.aristavpn.app.AppConfig
 import com.aristavpn.app.core.CoreNativeManager
 import com.aristavpn.app.dto.RealPingEvent
 import com.aristavpn.app.enums.EConfigType
@@ -10,6 +11,7 @@ import com.aristavpn.app.extension.isNotNullEmpty
 import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.SettingsManager
 import com.aristavpn.app.handler.SpeedtestManager
+import com.aristavpn.app.util.LogUtil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -66,8 +68,12 @@ class RealPingWorkerService(
                     if (scope.isActive) {
                         onEvent(RealPingEvent.Result(guid, result))
                     }
-                } catch (_: Throwable) {
-                    // ignore
+                } catch (e: Throwable) {
+                    LogUtil.e(
+                        AppConfig.TAG,
+                        "RealPingWorkerService.start: NODE TEST ERROR nodeGuid=$guid mode=${if (onlyTcp) "TCP" else "Real Delay"} reason=${e.message ?: e.javaClass.simpleName}",
+                        e
+                    )
                 } finally {
                     val count = totalCount.decrementAndGet()
                     val left = runningCount.decrementAndGet()
@@ -107,7 +113,10 @@ class RealPingWorkerService(
     private suspend fun startRealPing(guid: String): Long {
         val retFailure = -1L
 
-        val config = MmkvManager.decodeServerConfig(guid) ?: return retFailure
+        val config = MmkvManager.decodeServerConfig(guid) ?: run {
+            LogUtil.e(AppConfig.TAG, "RealPingWorkerService.startRealPing: FAILED nodeGuid=$guid reason=server profile not found")
+            return retFailure
+        }
         if (!config.configType.isComplexType()
             && config.configType != EConfigType.HYSTERIA2
             && config.configType != EConfigType.WIREGUARD
@@ -119,23 +128,32 @@ class RealPingWorkerService(
             val port = config.serverPort.orEmpty().toInt()
             val tcpTime = SpeedtestManager.socketConnectTime(url, port, 1000)
             if (tcpTime <= -1L) {
+                LogUtil.w(AppConfig.TAG, "RealPingWorkerService.startRealPing: FAILED nodeGuid=$guid stage=TCP precheck host=$url port=$port reason=TCP connection failed or timed out")
                 return retFailure
             }
         }
 
         val configResult = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
         if (!configResult.status) {
+            LogUtil.e(AppConfig.TAG, "RealPingWorkerService.startRealPing: FAILED nodeGuid=$guid stage=build speed-test config reason=CoreConfigManager returned status=false")
             return retFailure
         }
-        return RealPingExecutionLimiter.run(config.configType) {
+        val delay = RealPingExecutionLimiter.run(config.configType) {
             CoreNativeManager.measureOutboundDelay(configResult.content, SettingsManager.getDelayTestUrl())
         }
+        if (delay <= 0L) {
+            LogUtil.w(AppConfig.TAG, "RealPingWorkerService.startRealPing: FAILED nodeGuid=$guid stage=measure outbound delay result=$delay reason=probe returned a non-positive delay")
+        }
+        return delay
     }
 
     private fun startTcping(guid: String): Long {
         val retFailure = -1L
 
-        val config = MmkvManager.decodeServerConfig(guid) ?: return retFailure
+        val config = MmkvManager.decodeServerConfig(guid) ?: run {
+            LogUtil.e(AppConfig.TAG, "RealPingWorkerService.startTcping: FAILED nodeGuid=$guid reason=server profile not found")
+            return retFailure
+        }
         if (!config.configType.isComplexType()
             && config.configType != EConfigType.HYSTERIA2
             && config.configType != EConfigType.WIREGUARD
@@ -147,9 +165,13 @@ class RealPingWorkerService(
             val port = config.serverPort.orEmpty().toInt()
             val tcpTime = SpeedtestManager.socketConnectTime(url, port, 1000)
 
+            if (tcpTime <= -1L) {
+                LogUtil.w(AppConfig.TAG, "RealPingWorkerService.startTcping: FAILED nodeGuid=$guid stage=TCP connect host=$url port=$port reason=connection failed or timed out")
+            }
             return tcpTime
         }
 
+        LogUtil.w(AppConfig.TAG, "RealPingWorkerService.startTcping: FAILED nodeGuid=$guid reason=profile type or endpoint does not support TCP-only test")
         return retFailure
     }
 }

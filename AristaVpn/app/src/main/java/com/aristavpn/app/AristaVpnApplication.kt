@@ -11,6 +11,7 @@ import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.SettingsManager
 import com.aristavpn.app.handler.SubscriptionUpdater
 import com.aristavpn.app.ui.mobile.compose.ThemeManager
+import com.aristavpn.app.util.DiagnosticLogger
 
 class AristaVpnApplication : Application() {
     companion object {
@@ -36,6 +37,7 @@ class AristaVpnApplication : Application() {
      */
     override fun onCreate() {
         super.onCreate()
+        DiagnosticLogger.initialize(this)
 
         MmkvManager.initialize(this)
 

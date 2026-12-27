@@ -580,4 +580,9 @@
     <string name="subscription_cycle_interval">Runs every 15 minutes while enabled.</string>
     <string name="preset_options_count">%1$d options</string>
     <string name="preset_options_scroll_hint">Swipe up or down to see more options</string>
+    <string name="title_logcat" translatable="false">Logcat</string>
+    <string name="logcat_share">Share log</string>
+    <string name="acc_copy_log">Copy log</string>
+    <string name="acc_clear_log">Clear log</string>
+    <string name="acc_share_log">Share log</string>
 </resources>
