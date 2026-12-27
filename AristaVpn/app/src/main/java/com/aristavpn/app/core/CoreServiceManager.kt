@@ -29,7 +29,6 @@ import com.aristavpn.app.service.DialerNativeService
 import com.aristavpn.app.service.DialerWebviewService
 import com.aristavpn.app.service.NetworkMonitor
 import com.aristavpn.app.util.LogUtil
-import com.aristavpn.app.util.DiagnosticLogger
 import com.aristavpn.app.util.Utils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -90,26 +89,21 @@ object CoreServiceManager {
      * Starts the V2Ray core service.
      */
     fun startCoreLoop(vpnInterface: ParcelFileDescriptor?): Boolean {
-        DiagnosticLogger.record("CORE_LIFECYCLE", "startCoreLoop requested vpnInterfacePresent=${vpnInterface != null} selectedGuid=${MmkvManager.getSelectServer()}")
         if (isRunning()) {
-            DiagnosticLogger.warning("CORE_LIFECYCLE", "core start request ignored reason=already_running")
             LogUtil.w(AppConfig.TAG, "StartCore-Manager: Core already running")
             return false
         }
 
         val service = getService()
         if (service == null) {
-            DiagnosticLogger.failure("CORE_LIFECYCLE", "core start aborted reason=service_control_unavailable")
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: Service is null")
             return false
         }
 
         try {
             doStartCoreLoop(service, vpnInterface)
-            DiagnosticLogger.record("CORE_LIFECYCLE", "startCoreLoop setup completed; core launch initiated")
             return true
         } catch (e: Exception) {
-            DiagnosticLogger.failure("CORE_LIFECYCLE", "core start failed selectedGuid=${MmkvManager.getSelectServer()}", e)
             val message = e.message?.takeUnless { it.isBlank() } ?: e.javaClass.simpleName
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: $message", e)
             MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, message)
@@ -162,10 +156,8 @@ object CoreServiceManager {
         coreController.startLoop(result.content, tunFd)
 
         if (!isRunning()) {
-            DiagnosticLogger.failure("CORE_LIFECYCLE", "coreController.startLoop returned but isRunning=false selectedGuid=$guid")
             error("Core failed to start")
         }
-        DiagnosticLogger.record("CORE_LIFECYCLE", "core is running selectedGuid=$guid server=${config.remarks}")
 
         if (browserDialer != null) {
             browserDialer!!.stop()
@@ -198,12 +190,8 @@ object CoreServiceManager {
      * @return True if the core was stopped successfully, false otherwise.
      */
     fun stopCoreLoop(): Boolean {
-        DiagnosticLogger.record("CORE_LIFECYCLE", "stopCoreLoop requested coreRunning=${isRunning()}")
         connectionTestScope.coroutineContext.cancelChildren()
-        val service = getService() ?: run {
-            DiagnosticLogger.warning("CORE_LIFECYCLE", "stopCoreLoop aborted reason=service_unavailable")
-            return false
-        }
+        val service = getService() ?: return false
 
         networkMonitor?.unregister()
         networkMonitor = null
@@ -213,9 +201,7 @@ object CoreServiceManager {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     coreController.stopLoop()
-                    DiagnosticLogger.record("CORE_LIFECYCLE", "coreController.stopLoop completed")
                 } catch (e: Exception) {
-                    DiagnosticLogger.failure("CORE_LIFECYCLE", "coreController.stopLoop failed", e)
                     LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to stop V2Ray loop", e)
                 }
             }
@@ -237,7 +223,6 @@ object CoreServiceManager {
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to unregister receiver", e)
         }
 
-        DiagnosticLogger.record("CORE_LIFECYCLE", "stopCoreLoop cleanup completed")
         return true
     }
 
@@ -491,13 +476,7 @@ object CoreServiceManager {
          * @param intent The intent being received.
          */
         override fun onReceive(ctx: Context?, intent: Intent?) {
-            val serviceControl = serviceControl?.get()
-            if (serviceControl == null) {
-                if (intent?.getIntExtra("key", 0) == AppConfig.MSG_STATE_RESTART) {
-                    DiagnosticLogger.warning("CORE_RESTART", "restart broadcast received but ServiceControl is unavailable; request ignored")
-                }
-                return
-            }
+            val serviceControl = serviceControl?.get() ?: return
             when (intent?.getIntExtra("key", 0)) {
                 AppConfig.MSG_REGISTER_CLIENT -> {
                     if (isRunning()) {
@@ -521,30 +500,17 @@ object CoreServiceManager {
                 }
 
                 AppConfig.MSG_STATE_RESTART -> {
-                    val coreRunning = isRunning()
-                    if (!coreRunning) {
-                        DiagnosticLogger.warning("CORE_RESTART", "restart request rejected reason=core_not_running selectedGuid=${MmkvManager.getSelectServer()}; VPN/core will not be started by best-node selection")
-                        if (isOrderedBroadcast) resultCode = Activity.RESULT_CANCELED
-                        return
-                    }
-                    DiagnosticLogger.record("CORE_RESTART", "active receiver accepted restart request coreRunning=true selectedGuid=${MmkvManager.getSelectServer()}")
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Restart service")
-                    // The UI and daemon run in separate processes, so acknowledge only an actually
-                    // running core before stopping it instead of relying on possibly stale UI state.
+                    // The UI and daemon run in separate processes, so acknowledge the active
+                    // daemon before stopping it instead of relying on possibly stale UI state.
                     if (isOrderedBroadcast) resultCode = Activity.RESULT_OK
 
                     val pendingResult = goAsync()
                     CoroutineScope(Dispatchers.Default).launch {
                         try {
-                            DiagnosticLogger.record("CORE_RESTART", "stopping active core service")
                             serviceControl.stopService()
-                            DiagnosticLogger.record("CORE_RESTART", "stopService returned; waiting 500ms before restart")
                             delay(500L)
-                            DiagnosticLogger.record("CORE_RESTART", "dispatching replacement core service selectedGuid=${MmkvManager.getSelectServer()}")
                             LauncherManager.startService(serviceControl.getService())
-                            DiagnosticLogger.record("CORE_RESTART", "LauncherManager.startService returned; inspect CORE_LIFECYCLE start result for actual core startup")
-                        } catch (error: Exception) {
-                            DiagnosticLogger.failure("CORE_RESTART", "core restart sequence failed selectedGuid=${MmkvManager.getSelectServer()}", error)
                         } finally {
                             pendingResult.finish()
                         }
