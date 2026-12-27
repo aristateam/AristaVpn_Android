@@ -11,6 +11,7 @@ import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.SettingsManager
 import com.aristavpn.app.handler.SubscriptionUpdater
 import com.aristavpn.app.ui.mobile.compose.ThemeManager
+import com.aristavpn.app.util.DiagnosticLogger
 
 class AristaVpnApplication : Application() {
     companion object {
@@ -37,17 +38,23 @@ class AristaVpnApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        DiagnosticLogger.initialize(this)
+        DiagnosticLogger.record("APP", "Application.onCreate entered")
         MmkvManager.initialize(this)
+        DiagnosticLogger.record("APP", "MMKV initialized")
 
         AppLocaleManager.initialize(this)
 
         // Initialize WorkManager with the custom configuration
         WorkManager.initialize(this, workManagerConfiguration)
+        DiagnosticLogger.record("APP", "WorkManager initialized process=${android.os.Process.myPid()}")
 
         SettingsManager.initApp(this)
         AristaPanelSubscriptions.ensureInstalled(this)
+        DiagnosticLogger.record("APP", "Reconciling subscription auto-update schedules")
         SubscriptionUpdater.sync(this)
         SubscriptionUpdater.clearLegacySelectedCycle(this)
+        DiagnosticLogger.record("APP", "Legacy independent 15-minute cycle is disabled and cleanup was requested")
 
         // Initialize theme state from MMKV
         ThemeManager.refresh()
