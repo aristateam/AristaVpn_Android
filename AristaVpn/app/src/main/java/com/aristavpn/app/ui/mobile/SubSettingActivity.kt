@@ -358,7 +358,6 @@ fun SubSettingScreen(
         val selectedGroupId = MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID).orEmpty()
         SubscriptionUpdateDialog(
             selectedGroupId = selectedGroupId,
-            onLoadingStateChanged = { loading -> viewModel.setLoading(loading) },
             onUpdated = { viewModel.reload() },
             onDismiss = { showUpdateDialog = false }
         )
