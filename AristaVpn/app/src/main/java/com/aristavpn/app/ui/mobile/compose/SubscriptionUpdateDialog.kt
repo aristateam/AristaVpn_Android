@@ -19,7 +19,6 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -35,7 +34,6 @@ import com.aristavpn.app.AppConfig
 import com.aristavpn.app.R
 import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.MmkvManager.rememberMmkvBool
-import com.aristavpn.app.handler.SubscriptionUpdater
 import com.aristavpn.app.vm.SubscriptionUpdateViewModel
 
 @Composable
@@ -93,8 +91,6 @@ fun SubscriptionUpdateDialog(
     selectedGroupId: String,
     onLoadingStateChanged: ((Boolean) -> Unit)? = null,
     onUpdated: () -> Unit = {},
-    isRunning: Boolean = false,
-    onDisconnect: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var updateSubscription by rememberMmkvBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, true)
@@ -102,7 +98,6 @@ fun SubscriptionUpdateDialog(
     var autoRemoveInvalidAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)
     var autoSortAfterTest by rememberMmkvBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, true)
 
-    var cycleEnabled by remember { mutableStateOf(SubscriptionUpdater.isSelectedCycleEnabled()) }
     val subscriptions = remember { updateViewModel.getUpdatableSubscriptions() }
     val selectedSubscription = subscriptions.firstOrNull { it.guid == selectedGroupId }
 
@@ -178,58 +173,25 @@ fun SubscriptionUpdateDialog(
             }
         },
         confirmButton = {
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = stringResource(R.string.subscription_cycle_interval),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
-                        onClick = {
-                            MmkvManager.encodeSettings(AppConfig.PREF_UPDATE_SUBSCRIPTION, updateSubscription)
-                            MmkvManager.encodeSettings(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, autoTestAfterUpdateSubscription)
-                            MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
-                            MmkvManager.encodeSettings(AppConfig.PREF_AUTO_SORT_AFTER_TEST, autoSortAfterTest)
-                            if (selectedSubscription != null) {
-                                updateViewModel.updateSubscriptionsMore(
-                                    subIds = listOf(selectedGroupId),
-                                    selectedOnly = true,
-                                    onUpdated = onUpdated
-                                )
-                            }
-                        },
-                        enabled = selectedSubscription != null
-                    ) {
-                        Text(text = stringResource(R.string.subscription_cycle_update_now))
-                    }
-                    TextButton(
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary),
-                        enabled = selectedSubscription != null,
-                        onClick = {
-                            if (cycleEnabled) {
-                                SubscriptionUpdater.stopSelectedCycle()
-                                cycleEnabled = false
-                            } else {
-                                MmkvManager.encodeSettings(AppConfig.PREF_UPDATE_SUBSCRIPTION, updateSubscription)
-                                MmkvManager.encodeSettings(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, autoTestAfterUpdateSubscription)
-                                MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
-                                MmkvManager.encodeSettings(AppConfig.PREF_AUTO_SORT_AFTER_TEST, autoSortAfterTest)
-                                if (isRunning) onDisconnect()
-                                SubscriptionUpdater.startSelectedCycle(subId = selectedGroupId)
-                                cycleEnabled = SubscriptionUpdater.isSelectedCycleEnabled()
-                            }
-                        }
-                    ) {
-                        Text(
-                            text = stringResource(
-                                if (cycleEnabled) R.string.subscription_cycle_stop
-                                else R.string.subscription_cycle_start
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                    onClick = {
+                        MmkvManager.encodeSettings(AppConfig.PREF_UPDATE_SUBSCRIPTION, updateSubscription)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, autoTestAfterUpdateSubscription)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, autoRemoveInvalidAfterTest)
+                        MmkvManager.encodeSettings(AppConfig.PREF_AUTO_SORT_AFTER_TEST, autoSortAfterTest)
+                        if (selectedSubscription != null) {
+                            updateViewModel.updateSubscriptionsMore(
+                                subIds = listOf(selectedGroupId),
+                                selectedOnly = true,
+                                onUpdated = onUpdated
                             )
-                        )
-                    }
+                        }
+                    },
+                    enabled = selectedSubscription != null
+                ) {
+                    Text(text = stringResource(R.string.subscription_cycle_update_now))
                 }
             }
         },
