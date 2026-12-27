@@ -10,7 +10,6 @@ import com.aristavpn.app.extension.isNotNullEmpty
 import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.SettingsManager
 import com.aristavpn.app.handler.SpeedtestManager
-import com.aristavpn.app.util.DiagnosticLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -58,22 +57,17 @@ class RealPingWorkerService(
     private val totalCount = AtomicInteger(0)
 
     fun start() {
-        DiagnosticLogger.record("REAL_DELAY_WORKER", "start batch size=${guids.size} onlyTcp=$onlyTcp concurrency=$concurrency")
         val jobs = guids.map { guid ->
             totalCount.incrementAndGet()
             scope.launch {
                 runningCount.incrementAndGet()
                 try {
-                    DiagnosticLogger.record("REAL_DELAY_WORKER", "server probe started guid=$guid mode=${if (onlyTcp) "TCP" else "REAL_DELAY"}")
                     val result = if (onlyTcp) startTcping(guid) else startRealPing(guid)
-                    if (result > 0L) DiagnosticLogger.record("REAL_DELAY_WORKER", "server probe succeeded guid=$guid delayMs=$result")
-                    else DiagnosticLogger.warning("REAL_DELAY_WORKER", "server probe returned failure guid=$guid result=$result")
-                    if (scope.isActive) onEvent(RealPingEvent.Result(guid, result))
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Throwable) {
-                    DiagnosticLogger.failure("REAL_DELAY_WORKER", "server probe crashed guid=$guid", error)
-                    if (scope.isActive) onEvent(RealPingEvent.Result(guid, -1L))
+                    if (scope.isActive) {
+                        onEvent(RealPingEvent.Result(guid, result))
+                    }
+                } catch (_: Throwable) {
+                    // ignore
                 } finally {
                     val count = totalCount.decrementAndGet()
                     val left = runningCount.decrementAndGet()
@@ -113,10 +107,7 @@ class RealPingWorkerService(
     private suspend fun startRealPing(guid: String): Long {
         val retFailure = -1L
 
-        val config = MmkvManager.decodeServerConfig(guid) ?: run {
-            DiagnosticLogger.warning("REAL_DELAY_WORKER", "Real Delay failed guid=$guid reason=server_config_missing")
-            return retFailure
-        }
+        val config = MmkvManager.decodeServerConfig(guid) ?: return retFailure
         if (!config.configType.isComplexType()
             && config.configType != EConfigType.HYSTERIA2
             && config.configType != EConfigType.WIREGUARD
@@ -128,30 +119,23 @@ class RealPingWorkerService(
             val port = config.serverPort.orEmpty().toInt()
             val tcpTime = SpeedtestManager.socketConnectTime(url, port, 1000)
             if (tcpTime <= -1L) {
-                DiagnosticLogger.warning("REAL_DELAY_WORKER", "Real Delay preflight TCP failed guid=$guid host=$url port=$port result=$tcpTime")
                 return retFailure
             }
         }
 
         val configResult = CoreConfigManager.getV2rayConfig4Speedtest(context, guid)
         if (!configResult.status) {
-            DiagnosticLogger.warning("REAL_DELAY_WORKER", "Real Delay config generation failed guid=$guid")
             return retFailure
         }
         return RealPingExecutionLimiter.run(config.configType) {
-            val delay = CoreNativeManager.measureOutboundDelay(configResult.content, SettingsManager.getDelayTestUrl())
-            DiagnosticLogger.record("REAL_DELAY_WORKER", "native Real Delay completed guid=$guid resultMs=$delay")
-            delay
+            CoreNativeManager.measureOutboundDelay(configResult.content, SettingsManager.getDelayTestUrl())
         }
     }
 
     private fun startTcping(guid: String): Long {
         val retFailure = -1L
 
-        val config = MmkvManager.decodeServerConfig(guid) ?: run {
-            DiagnosticLogger.warning("REAL_DELAY_WORKER", "TCP test failed guid=$guid reason=server_config_missing")
-            return retFailure
-        }
+        val config = MmkvManager.decodeServerConfig(guid) ?: return retFailure
         if (!config.configType.isComplexType()
             && config.configType != EConfigType.HYSTERIA2
             && config.configType != EConfigType.WIREGUARD
@@ -162,11 +146,10 @@ class RealPingWorkerService(
             val url = config.server.orEmpty()
             val port = config.serverPort.orEmpty().toInt()
             val tcpTime = SpeedtestManager.socketConnectTime(url, port, 1000)
-            DiagnosticLogger.record("REAL_DELAY_WORKER", "TCP test completed guid=$guid host=$url port=$port resultMs=$tcpTime")
+
             return tcpTime
         }
 
-        DiagnosticLogger.warning("REAL_DELAY_WORKER", "TCP test unsupported or incomplete config guid=$guid; returned $retFailure")
         return retFailure
     }
 }
