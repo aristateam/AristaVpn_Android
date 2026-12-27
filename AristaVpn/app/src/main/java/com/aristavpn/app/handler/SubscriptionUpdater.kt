@@ -151,6 +151,9 @@ object SubscriptionUpdater {
             subItem.updateInterval
         )
         DiagnosticLogger.record("SCHEDULER", "schedule eligible subId=$subId name=${subItem.remarks} enabled=${subItem.enabled} configuredIntervalMin=${subItem.updateInterval} effectiveIntervalMin=$intervalMinutes minimumIntervalMin=${AppConfig.SUBSCRIPTION_MIN_INTERVAL_MINUTES} lastUpdated=${subItem.lastUpdated} selectedSubId=$selectedSubscriptionId")
+        if (!subItem.enabled) {
+            DiagnosticLogger.warning("SCHEDULER", "subscription is disabled but current scheduler eligibility predicate does not check enabled; worker may dispatch and SubscriptionUpdateService will skip it")
+        }
 
         // Base initial delay on the last successful update time persisted in subscription.
         val lastUpdated = subItem.lastUpdated
