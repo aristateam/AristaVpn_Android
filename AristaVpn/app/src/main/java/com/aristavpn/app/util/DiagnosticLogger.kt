@@ -92,5 +92,5 @@ object DiagnosticLogger {
     }
 
     private fun redact(value: String): String =
-        value.replace(Regex("""(?i)(https?://[^\s?]+)\?[^\s]+"""), "$1?[REDACTED]")
+        value.replace(Regex("""(?i)https?://[^\s)]+"""), "[URL_REDACTED]")
 }
