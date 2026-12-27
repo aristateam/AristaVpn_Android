@@ -4,15 +4,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
-import androidx.work.Constraints
-import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkerParameters
-import androidx.work.multiprocess.RemoteWorkManager
-import androidx.work.workDataOf
-import com.aristavpn.app.AristaVpnApplication
 import com.aristavpn.app.AppConfig
 import com.aristavpn.app.R
 import com.aristavpn.app.core.CoreNativeManager
@@ -24,6 +15,7 @@ import com.aristavpn.app.extension.serializable
 import com.aristavpn.app.handler.AristaVpnConfigManager
 import com.aristavpn.app.handler.AppLocaleManager
 import com.aristavpn.app.handler.MmkvManager
+import com.aristavpn.app.handler.SubscriptionUpdater
 import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.helper.NotificationHelper
 import com.aristavpn.app.util.LogUtil
@@ -39,8 +31,6 @@ import kotlinx.coroutines.sync.withPermit
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.TimeUnit
-import com.aristavpn.app.handler.SubscriptionUpdater
 
 internal fun resolveSubscriptionUpdateTargets(
     requestedSubIds: List<String>,
@@ -54,147 +44,6 @@ internal fun resolveSubscriptionUpdateTargets(
 }
 
 class SubscriptionUpdateService : Service() {
-    companion object {
-        private const val SELECTED_CYCLE_WORK_NAME = "selected_subscription_update_cycle"
-        private const val KEY_SELECTED_CYCLE_ENABLED = "selected_subscription_cycle_enabled"
-        private const val KEY_SELECTED_CYCLE_SUB_ID = "selected_subscription_cycle_sub_id"
-        private const val KEY_SELECTED_CYCLE_INPUT_SUB_ID = "selectedCycleSubId"
-        private const val SELECTED_CYCLE_INTERVAL_MINUTES = 15L
-
-        fun isSelectedCycleEnabled(): Boolean =
-            MmkvManager.decodeSettingsBool(KEY_SELECTED_CYCLE_ENABLED, false)
-
-        fun selectedCycleSubscriptionId(): String =
-            MmkvManager.decodeSettingsString(KEY_SELECTED_CYCLE_SUB_ID, "").orEmpty()
-
-        fun disableSelectedCycle(context: Context = AristaVpnApplication.application) {
-            MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_ENABLED, false)
-            MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_SUB_ID, "")
-            RemoteWorkManager.getInstance(context).cancelUniqueWork(SELECTED_CYCLE_WORK_NAME)
-        }
-
-        /** Start immediately, then dispatch the selected subscription every 15 minutes. */
-        fun startSelectedCycle(context: Context = AristaVpnApplication.application, subId: String) {
-            val currentlySelectedId =
-                MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
-            val subscription = MmkvManager.decodeSubscription(subId)
-            val invalidReason = when {
-                subId.isBlank() -> "requested subscription ID is blank"
-                currentlySelectedId != subId -> "requested subscription is not selected; current selected ID=$currentlySelectedId"
-                subscription == null -> "subscription record not found"
-                !subscription.enabled -> "subscription is disabled"
-                subscription.url.isBlank() -> "subscription URL is empty"
-                else -> null
-            }
-            if (invalidReason != null) {
-                disableSelectedCycle(context)
-                LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.startSelectedCycle: FAILED subId=$subId reason=$invalidReason")
-                return
-            }
-
-            MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_ENABLED, true)
-            MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_SUB_ID, subId)
-            scheduleSelectedCycle(context, subId)
-            MessageHelper.sendMsg2SubscriptionService(
-                context,
-                SubscriptionUpdateMessage(
-                    AppConfig.MSG_SUB_UPDATE_START,
-                    false,
-                    listOf(subId),
-                    reconnectIfRunning = true,
-                    selectedOnly = true
-                )
-            )
-            LogUtil.i(AppConfig.TAG, "Selected subscription cycle started for $subId (15-minute interval)")
-        }
-
-        /** Rebind the running cycle to the newly selected subscription. */
-        fun onSelectedSubscriptionChanged(
-            context: Context = AristaVpnApplication.application,
-            subId: String
-        ) {
-            val wasEnabled = isSelectedCycleEnabled()
-            if (wasEnabled) startSelectedCycle(context, subId) else disableSelectedCycle(context)
-            SubscriptionUpdater.sync(context)
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: selected subscription changed to $subId")
-        }
-
-        fun stopSelectedCycle(context: Context = AristaVpnApplication.application) {
-            disableSelectedCycle(context)
-            MessageHelper.sendMsg2SubscriptionService(
-                context,
-                SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_CANCEL, false)
-            )
-            LogUtil.i(AppConfig.TAG, "Selected subscription cycle stopped")
-        }
-
-        private fun scheduleSelectedCycle(context: Context, subId: String) {
-            val request = PeriodicWorkRequestBuilder<SelectedCycleTask>(
-                SELECTED_CYCLE_INTERVAL_MINUTES,
-                TimeUnit.MINUTES
-            )
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
-                )
-                .setInputData(workDataOf(KEY_SELECTED_CYCLE_INPUT_SUB_ID to subId))
-                .setInitialDelay(SELECTED_CYCLE_INTERVAL_MINUTES, TimeUnit.MINUTES)
-                .addTag(SELECTED_CYCLE_WORK_NAME)
-                .build()
-
-            RemoteWorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                SELECTED_CYCLE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.REPLACE,
-                request
-            )
-        }
-    }
-
-    /** WorkManager entry point for the service-owned 15-minute cycle. */
-    class SelectedCycleTask(context: Context, params: WorkerParameters) :
-        CoroutineWorker(context, params) {
-        override suspend fun doWork(): Result {
-            val requestedSubId = inputData.getString(KEY_SELECTED_CYCLE_INPUT_SUB_ID)
-                ?: run {
-                    LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.SelectedCycleTask.doWork: FAILED reason=selected subscription ID missing from worker input")
-                    return Result.failure()
-                }
-            val currentlySelectedId =
-                MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
-            if (!SubscriptionUpdateService.isSelectedCycleEnabled() ||
-                SubscriptionUpdateService.selectedCycleSubscriptionId() != requestedSubId ||
-                currentlySelectedId != requestedSubId
-            ) {
-                LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.SelectedCycleTask.doWork: SKIPPED subId=$requestedSubId reason=cycle disabled, cycle binding changed, or selected subscription changed")
-                return Result.success()
-            }
-
-            val subscription = MmkvManager.decodeSubscription(requestedSubId)
-                ?: run {
-                    LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.SelectedCycleTask.doWork: FAILED subId=$requestedSubId reason=subscription record not found")
-                    return Result.failure()
-                }
-            if (!subscription.enabled || subscription.url.isBlank()) {
-                LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.SelectedCycleTask.doWork: FAILED subId=$requestedSubId reason=subscription disabled or URL empty")
-                return Result.failure()
-            }
-
-            MessageHelper.sendMsg2SubscriptionService(
-                applicationContext,
-                SubscriptionUpdateMessage(
-                    AppConfig.MSG_SUB_UPDATE_START,
-                    false,
-                    listOf(requestedSubId),
-                    reconnectIfRunning = true,
-                    selectedOnly = true
-                )
-            )
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.SelectedCycleTask.doWork: dispatched 15-minute update/test/best-node cycle subId=$requestedSubId")
-            return Result.success()
-        }
-    }
-
 
     override fun attachBaseContext(newBase: Context?) {
         super.attachBaseContext(newBase?.let(AppLocaleManager::localizedContext))
@@ -316,142 +165,95 @@ class SubscriptionUpdateService : Service() {
     }
 
     private suspend fun updateSingle(subId: String, forcedUpdate: Boolean) {
-        var stage = "load subscription"
-        try {
-            val subItem = MmkvManager.decodeSubscription(subId)
-            if (subItem == null) {
-                LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: FAILED stage=$stage subId=$subId reason=subscription record not found")
-                return
-            }
-            if (!subItem.enabled) {
-                LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: SKIPPED sub=${subItem.remarks} reason=subscription is disabled")
-                return
-            }
-            if (subItem.url.isBlank()) {
-                LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: FAILED sub=${subItem.remarks} reason=subscription URL is empty")
-                return
-            }
+        val subItem = MmkvManager.decodeSubscription(subId) ?: run {
+            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: SKIPPED subId=$subId reason=subscription record not found")
+            return
+        }
+        if (!subItem.enabled || subItem.url.isEmpty()) {
+            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: SKIPPED sub=${subItem.remarks} subId=$subId reason=subscription disabled or URL empty")
+            return
+        }
 
-            val sub = SubscriptionCache(subId, subItem)
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: START sub=${subItem.remarks} subId=$subId")
+        val sub = SubscriptionCache(subId, subItem)
 
-            if (forcedUpdate || MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, true)) {
-                stage = "Update subscription"
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: START sub=${subItem.remarks} subId=$subId")
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Updating ${subItem.remarks}")
+        showNotification(
+            context = this,
+            titleResId = R.string.title_pref_auto_update_subscription,
+            content = getString(R.string.subscription_update_updating, subItem.remarks)
+        )
+
+        if (forcedUpdate || MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, true)) {
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: START stage=Update subscription sub=${subItem.remarks} subId=$subId")
+            val updateResult = AristaVpnConfigManager.updateConfigViaSub(sub)
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: FINISH stage=Update subscription sub=${subItem.remarks} subId=$subId configs=${updateResult.configCount} success=${updateResult.successCount} failures=${updateResult.failureCount} skipped=${updateResult.skipCount}")
+        } else {
+            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: SKIPPED stage=Update subscription sub=${subItem.remarks} reason=setting is OFF")
+        }
+
+        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)) {
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: START stage=Real Delay test sub=${subItem.remarks} subId=$subId")
+            testSubscriptionServers(sub)
+
+            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
+                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: START stage=remove invalid configs sub=${subItem.remarks} subId=$subId")
+                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: removing invalid servers for ${subItem.remarks}")
                 showNotification(
                     context = this,
-                    titleResId = R.string.title_pref_auto_update_subscription,
-                    content = getString(R.string.subscription_update_updating, subItem.remarks)
+                    titleResId = R.string.title_del_invalid_config,
+                    content = subItem.remarks
                 )
-                val updateResult = AristaVpnConfigManager.updateConfigViaSub(sub)
-                if (updateResult.failureCount > 0) {
-                    LogUtil.e(
-                        AppConfig.TAG,
-                        "SubscriptionUpdateService.updateSingle: FAILED stage=$stage sub=${subItem.remarks} " +
-                            "failures=${updateResult.failureCount} skipped=${updateResult.skipCount} " +
-                            "configs=${updateResult.configCount} reason=subscription fetch or config parsing failed; see AristaVpnConfigManager.updateConfigViaSub logs"
-                    )
-                } else {
-                    LogUtil.i(
-                        AppConfig.TAG,
-                        "SubscriptionUpdateService.updateSingle: SUCCESS stage=$stage sub=${subItem.remarks} " +
-                            "updated=${updateResult.successCount} configs=${updateResult.configCount} skipped=${updateResult.skipCount}"
-                    )
-                }
-            } else {
-                LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: SKIPPED stage=Update subscription sub=${subItem.remarks} reason=Update subscription setting is OFF")
+                AristaVpnConfigManager.removeInvalidServer(subId)
+                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: FINISH stage=remove invalid configs sub=${subItem.remarks} subId=$subId")
             }
-
-            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)) {
-                stage = "Auto test after updating subscription / Real Delay"
-                testSubscriptionServers(sub)
-
-                if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
-                    stage = "Remove invalid configs"
-                    LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: START stage=$stage sub=${subItem.remarks}")
-                    showNotification(
-                        context = this,
-                        titleResId = R.string.title_del_invalid_config,
-                        content = subItem.remarks
-                    )
-                    AristaVpnConfigManager.removeInvalidServer(subId)
-                    LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: SUCCESS stage=$stage sub=${subItem.remarks}")
-                }
-
-                if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, true)) {
-                    stage = "Auto sort after testing"
-                    LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: START stage=$stage sub=${subItem.remarks}")
-                    showNotification(
-                        context = this,
-                        titleResId = R.string.title_sort_by_test_results,
-                        content = subItem.remarks
-                    )
-                    AristaVpnConfigManager.sortByTestResultsForSub(subId)
-                    LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: SUCCESS stage=$stage sub=${subItem.remarks}")
-                } else {
-                    LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: SKIPPED stage=Auto sort after testing sub=${subItem.remarks} reason=setting is OFF")
-                }
-            } else {
-                LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: SKIPPED stage=Auto test after updating subscription sub=${subItem.remarks} reason=setting is OFF")
+            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, true)) {
+                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: START stage=auto sort sub=${subItem.remarks} subId=$subId")
+                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: sorting servers for ${subItem.remarks}")
+                showNotification(
+                    context = this,
+                    titleResId = R.string.title_sort_by_test_results,
+                    content = subItem.remarks
+                )
+                AristaVpnConfigManager.sortByTestResultsForSub(subId)
+                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: FINISH stage=auto sort sub=${subItem.remarks} subId=$subId")
             }
-
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: FINISHED sub=${subItem.remarks} subId=$subId")
-        } catch (e: Exception) {
-            LogUtil.e(
-                AppConfig.TAG,
-                "SubscriptionUpdateService.updateSingle: FAILED stage=$stage subId=$subId reason=${e.message ?: e.javaClass.simpleName}",
-                e
-            )
-            throw e
         }
+
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: FINISHED sub=${subItem.remarks} subId=$subId")
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Finished ${subItem.remarks}")
     }
 
     private fun reconnectToBestTestedServer(subId: String) {
         val currentlySelectedId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
-        if (!isSelectedCycleEnabled()) {
-            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=15-minute selected cycle is disabled")
-            return
-        }
-        if (selectedCycleSubscriptionId() != subId) {
-            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=cycle is bound to another subscription")
-            return
-        }
-        if (currentlySelectedId != subId) {
-            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=subscription is no longer selected; current=$currentlySelectedId")
-            return
-        }
-        if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)) {
-            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=Auto test after updating subscription is OFF")
+        if (!SubscriptionUpdater.isSelectedCycleEnabled() ||
+            SubscriptionUpdater.selectedCycleSubscriptionId() != subId ||
+            currentlySelectedId != subId ||
+            !MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)
+        ) {
+            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=selected-cycle disabled, subscription not selected, or auto-test setting OFF")
             return
         }
 
-        val testedNodes = MmkvManager.decodeServerList(subId).mapNotNull { guid ->
-            val profile = MmkvManager.decodeServerConfig(guid)
-            if (profile == null) {
-                LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: node skipped subId=$subId nodeGuid=$guid reason=profile not found")
-                return@mapNotNull null
-            }
+        val bestGuid = MmkvManager.decodeServerList(subId).mapNotNull { guid ->
+            val profile = MmkvManager.decodeServerConfig(guid) ?: return@mapNotNull null
             val delayMillis = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
             if (delayMillis > 0L) guid to delayMillis else null
-        }
-        val best = testedNodes.minByOrNull { it.second }
-        if (best == null) {
-            LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: FAILED subId=$subId reason=no node has a successful positive Real Delay result")
-            return
-        }
-        val bestGuid = best.first
-        if (MmkvManager.getSelectServer() == bestGuid) {
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: no change subId=$subId nodeGuid=$bestGuid delayMs=${best.second} reason=best node is already selected")
+        }.minByOrNull { it.second }?.first ?: run {
+            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=no successful positive Real Delay result")
             return
         }
 
-        try {
-            MmkvManager.setSelectServer(bestGuid)
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SUCCESS subId=$subId selectedNode=$bestGuid delayMs=${best.second}")
-            MessageHelper.sendMsg2Service(this, AppConfig.MSG_STATE_RESTART, "")
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: FAILED subId=$subId nodeGuid=$bestGuid reason=${e.message ?: e.javaClass.simpleName}", e)
+        if (MmkvManager.getSelectServer() == bestGuid) {
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: no change subId=$subId nodeGuid=$bestGuid reason=best node already selected")
+            return
         }
+
+        MmkvManager.setSelectServer(bestGuid)
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: selected best tested node subId=$subId nodeGuid=$bestGuid")
+        LogUtil.i(AppConfig.TAG, "Subscription cycle selected a faster server for $subId: $bestGuid")
+        MessageHelper.sendMsg2Service(this, AppConfig.MSG_STATE_RESTART, "")
     }
 
     private suspend fun testSubscriptionServers(sub: SubscriptionCache) {
@@ -464,11 +266,10 @@ class SubscriptionUpdateService : Service() {
         )
 
         val guids = MmkvManager.decodeServerList(subId)
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.testSubscriptionServers: queued ${guids.size} nodes for Real Delay sub=${sub.subscription.remarks} subId=$subId")
         if (guids.isEmpty()) {
-            LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.testSubscriptionServers: FAILED sub=${sub.subscription.remarks} subId=$subId reason=no server configurations found; Real Delay test cannot start")
-            return
+            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.testSubscriptionServers: SKIPPED sub=${sub.subscription.remarks} subId=$subId reason=no server configurations")
         }
-        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.testSubscriptionServers: queued ${guids.size} nodes for Real Delay test sub=${sub.subscription.remarks}")
         if (guids.isNotEmpty()) {
             val deferred = CompletableDeferred<Unit>()
             lateinit var worker: RealPingWorkerService
@@ -507,10 +308,10 @@ class SubscriptionUpdateService : Service() {
 
             is RealPingEvent.Result -> {
                 MmkvManager.encodeServerTestDelayMillis(event.guid, event.delayMillis)
-                if (event.delayMillis <= 0L) {
-                    LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.handleWorkerEvent: NODE TEST FAILED sub=$remarks nodeGuid=${event.guid} stage=Real Delay reason=worker returned delay=${event.delayMillis} (unreachable, invalid config, or probe failure); inspect RealPingWorkerService logs")
+                if (event.delayMillis > 0L) {
+                    LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.handleWorkerEvent: Real Delay SUCCESS sub=$remarks nodeGuid=${event.guid} delayMs=${event.delayMillis}")
                 } else {
-                    LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.handleWorkerEvent: NODE TEST SUCCESS sub=$remarks nodeGuid=${event.guid} delayMs=${event.delayMillis}")
+                    LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.handleWorkerEvent: Real Delay FAILED sub=$remarks nodeGuid=${event.guid} delayMs=${event.delayMillis}")
                 }
             }
 
