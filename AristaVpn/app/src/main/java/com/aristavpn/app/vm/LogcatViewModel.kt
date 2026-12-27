@@ -52,7 +52,8 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
         DiagnosticLogger.record("LOGCAT", "manual log refresh requested")
         runLogcat("-b", "all", "-d", "-v", "threadtime") { lines ->
             val persisted = DiagnosticLogger.readLogs(app)
-            allLogs = (lines.asReversed() + persisted.asReversed()).distinct()
+            val systemLogs = lines.asReversed().filterNot { it.contains("AristaVpn-Diagnostics") }
+            allLogs = systemLogs + persisted.asReversed()
             DiagnosticLogger.record("LOGCAT", "log refresh complete systemLines=${lines.size} persistedDiagnosticLines=${persisted.size}")
             applyFilter()
         }
