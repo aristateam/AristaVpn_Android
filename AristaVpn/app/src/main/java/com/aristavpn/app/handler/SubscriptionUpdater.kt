@@ -17,6 +17,11 @@ import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.util.LogUtil
 import java.util.concurrent.TimeUnit
 
+internal fun shouldRunSelectedSubscriptionPostUpdateActions(
+    selectedOnly: Boolean,
+    autoTestAfterUpdate: Boolean,
+): Boolean = selectedOnly && autoTestAfterUpdate
+
 internal fun shouldScheduleSubscriptionAutoUpdate(
     subscriptionId: String,
     selectedSubscriptionId: String,
