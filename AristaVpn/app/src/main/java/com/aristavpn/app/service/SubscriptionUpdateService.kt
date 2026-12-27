@@ -18,6 +18,7 @@ import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.helper.NotificationHelper
 import com.aristavpn.app.util.LogUtil
+import com.aristavpn.app.util.DiagnosticLogger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,7 +71,9 @@ class SubscriptionUpdateService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        DiagnosticLogger.record("SUBSCRIPTION_SERVICE", "onCreate")
         CoreNativeManager.initCoreEnv(this)
+        DiagnosticLogger.record("SUBSCRIPTION_SERVICE", "CoreNativeManager.initCoreEnv completed")
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -93,16 +96,20 @@ class SubscriptionUpdateService : Service() {
             getString(R.string.title_pref_auto_update_subscription),
             getString(R.string.app_name)
         )
+        DiagnosticLogger.record("SUBSCRIPTION_SERVICE", "onStartCommand startId=$startId intentPresent=${intent != null}")
         val message = intent?.serializable<SubscriptionUpdateMessage>("content")
         val requestId = intent?.getStringExtra(MessageHelper.EXTRA_REQUEST_ID)
         if (message == null) {
+            DiagnosticLogger.warning("SUBSCRIPTION_SERVICE", "request rejected reason=missing_or_unreadable_message startId=$startId")
             stopSelf(startId)
             return START_NOT_STICKY
         }
 
+        DiagnosticLogger.record("SUBSCRIPTION_SERVICE", "request received key=${message.key} requestId=$requestId requestedSubIds=${message.subIds} selectedOnly=${message.selectedOnly} forcedUpdate=${message.forcedUpdate}")
         when (message.key) {
             AppConfig.MSG_SUB_UPDATE_START -> handleUpdateStart(message, requestId)
             AppConfig.MSG_SUB_UPDATE_CANCEL -> {
+                DiagnosticLogger.warning("SUBSCRIPTION_SERVICE", "update request cancelled by command requestId=$requestId")
                 NotificationHelper.stopForeground(this)
                 stopSelf(startId)
             }
@@ -124,6 +131,7 @@ class SubscriptionUpdateService : Service() {
             selectedOnly = message.selectedOnly
         )
         if (targetSubIds.isEmpty()) {
+            DiagnosticLogger.warning("SUBSCRIPTION_SERVICE", "update request rejected requested=${message.subIds} currentlySelected=$currentlySelectedId selectedOnly=${message.selectedOnly} reason=no_eligible_targets")
             LogUtil.w(
                 AppConfig.TAG,
                 "SubscriptionUpdateService: rejected empty or stale selected-only update request"
@@ -140,6 +148,7 @@ class SubscriptionUpdateService : Service() {
         }
 
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService starting update task for ${targetSubIds.size} subscriptions")
+        DiagnosticLogger.record("SUBSCRIPTION_SERVICE", "update batch accepted requestId=$requestId targets=$targetSubIds concurrencyLimit=2")
 
         runningTasks.incrementAndGet()
         serviceScope.launch {
@@ -153,8 +162,10 @@ class SubscriptionUpdateService : Service() {
                     }
                 }
             } catch (e: Exception) {
+                DiagnosticLogger.failure("SUBSCRIPTION_SERVICE", "update batch crashed requestId=$requestId targets=$targetSubIds", e)
                 LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService update failed", e)
             } finally {
+                DiagnosticLogger.record("SUBSCRIPTION_SERVICE", "update batch finished requestId=$requestId targets=$targetSubIds activeWorkers=${activeWorkers.size}")
                 MessageHelper.sendMsg2UI(
                     this@SubscriptionUpdateService,
                     AppConfig.MSG_SUB_UPDATE_FINISH,
@@ -170,8 +181,15 @@ class SubscriptionUpdateService : Service() {
     }
 
     private suspend fun updateSingle(subId: String, forcedUpdate: Boolean) {
-        val subItem = MmkvManager.decodeSubscription(subId) ?: return
+        DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "begin subId=$subId forcedUpdate=$forcedUpdate")
+        val subItem = MmkvManager.decodeSubscription(subId)
+        if (subItem == null) {
+            DiagnosticLogger.warning("SUBSCRIPTION_UPDATE", "skipped subId=$subId reason=subscription_record_missing")
+            return
+        }
         if (!subItem.enabled || subItem.url.isEmpty()) {
+            val reason = if (!subItem.enabled) "subscription_disabled" else "subscription_url_empty"
+            DiagnosticLogger.warning("SUBSCRIPTION_UPDATE", "skipped subId=$subId name=${subItem.remarks} reason=$reason")
             return
         }
 
@@ -184,14 +202,23 @@ class SubscriptionUpdateService : Service() {
             content = getString(R.string.subscription_update_updating, subItem.remarks)
         )
 
-        if (forcedUpdate || MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, true)) {
-            AristaVpnConfigManager.updateConfigViaSub(sub)
+        val updateEnabled = forcedUpdate || MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, true)
+        DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "download phase decision subId=$subId enabled=$updateEnabled forced=$forcedUpdate")
+        if (updateEnabled) {
+            val updateResult = AristaVpnConfigManager.updateConfigViaSub(sub)
+            DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "download phase completed subId=$subId result=$updateResult")
+        } else {
+            DiagnosticLogger.warning("SUBSCRIPTION_UPDATE", "download phase skipped subId=$subId reason=update_subscription_setting_off")
         }
 
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)) {
+        val autoTestEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)
+        DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "Real Delay phase decision subId=$subId enabled=$autoTestEnabled")
+        if (autoTestEnabled) {
             testSubscriptionServers(sub)
 
-            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
+            val autoRemoveInvalid = MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)
+            DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "remove-invalid phase decision subId=$subId enabled=$autoRemoveInvalid")
+            if (autoRemoveInvalid) {
                 LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: removing invalid servers for ${subItem.remarks}")
                 showNotification(
                     context = this,
@@ -200,7 +227,9 @@ class SubscriptionUpdateService : Service() {
                 )
                 AristaVpnConfigManager.removeInvalidServer(subId)
             }
-            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, true)) {
+            val autoSort = MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, true)
+            DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "sort phase decision subId=$subId enabled=$autoSort")
+            if (autoSort) {
                 LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: sorting servers for ${subItem.remarks}")
                 showNotification(
                     context = this,
@@ -211,8 +240,11 @@ class SubscriptionUpdateService : Service() {
             }
 
             selectBestTestedServer(subId)
+        } else {
+            DiagnosticLogger.warning("SUBSCRIPTION_UPDATE", "Real Delay, optional cleanup/sort and best-node selection skipped subId=$subId reason=auto_test_after_update_disabled")
         }
 
+        DiagnosticLogger.record("SUBSCRIPTION_UPDATE", "finished subId=$subId name=${subItem.remarks}")
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Finished ${subItem.remarks}")
     }
 
@@ -220,6 +252,7 @@ class SubscriptionUpdateService : Service() {
         val selectedSubscriptionId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
         if (selectedSubscriptionId != subId) {
+            DiagnosticLogger.warning("BEST_NODE", "selection skipped targetSubId=$subId currentSelectedSubId=$selectedSubscriptionId reason=subscription_changed")
             LogUtil.i(
                 AppConfig.TAG,
                 "SubscriptionUpdateService: skipped best-server selection because subscription changed"
@@ -238,6 +271,7 @@ class SubscriptionUpdateService : Service() {
             }
         )
         if (bestGuid.isNullOrBlank()) {
+            DiagnosticLogger.warning("BEST_NODE", "selection skipped subId=$subId reason=no_successful_positive_real_delay")
             LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService: no successful Real Delay result for $subId")
             return
         }
@@ -248,9 +282,13 @@ class SubscriptionUpdateService : Service() {
         }
 
         val previousGuid = MmkvManager.getSelectServer()
-        if (previousGuid == bestGuid) return
+        if (previousGuid == bestGuid) {
+            DiagnosticLogger.record("BEST_NODE", "best node unchanged subId=$subId guid=$bestGuid; restart not required")
+            return
+        }
 
         MmkvManager.setSelectServer(bestGuid)
+        DiagnosticLogger.record("BEST_NODE", "selected new best node subId=$subId oldGuid=$previousGuid newGuid=$bestGuid; requesting restart only through existing core service channel")
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: selected best server $bestGuid for $subId")
 
         // The daemon receiver exists only while a core service is active. Restarting through
@@ -269,6 +307,7 @@ class SubscriptionUpdateService : Service() {
         )
 
         val guids = MmkvManager.decodeServerList(subId)
+        DiagnosticLogger.record("REAL_DELAY", "batch starting subId=$subId name=${sub.subscription.remarks} serverCount=${guids.size} concurrency=${com.aristavpn.app.handler.SettingsManager.getRealPingConcurrency()}")
         if (guids.isNotEmpty()) {
             val deferred = CompletableDeferred<Unit>()
             lateinit var worker: RealPingWorkerService
@@ -285,7 +324,10 @@ class SubscriptionUpdateService : Service() {
             activeWorkers.add(worker)
             worker.start()
             deferred.await()
+            DiagnosticLogger.record("REAL_DELAY", "batch finished subId=$subId name=${sub.subscription.remarks}")
             LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: test phase finished for ${sub.subscription.remarks}")
+        } else {
+            DiagnosticLogger.warning("REAL_DELAY", "batch skipped subId=$subId reason=no_servers_in_subscription")
         }
     }
 
@@ -307,9 +349,12 @@ class SubscriptionUpdateService : Service() {
 
             is RealPingEvent.Result -> {
                 MmkvManager.encodeServerTestDelayMillis(event.guid, event.delayMillis)
+                if (event.delayMillis > 0L) DiagnosticLogger.record("REAL_DELAY", "server result sub=$remarks guid=${event.guid} result=success delayMs=${event.delayMillis}")
+                else DiagnosticLogger.warning("REAL_DELAY", "server result sub=$remarks guid=${event.guid} result=failure delayMs=${event.delayMillis}")
             }
 
             is RealPingEvent.Finish -> {
+                DiagnosticLogger.record("REAL_DELAY", "worker emitted Finish sub=$remarks")
                 onWorkerDone()
             }
         }
