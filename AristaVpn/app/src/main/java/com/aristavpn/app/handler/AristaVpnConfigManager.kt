@@ -27,7 +27,6 @@ import com.aristavpn.app.fmt.WireguardFmt
 import com.aristavpn.app.util.HttpUtil
 import com.aristavpn.app.util.JsonUtil
 import com.aristavpn.app.util.LogUtil
-import com.aristavpn.app.util.DiagnosticLogger
 import com.aristavpn.app.util.QRCodeDecoder
 import com.aristavpn.app.util.Utils
 import okhttp3.Headers
@@ -484,11 +483,9 @@ object AristaVpnConfigManager {
      * @return Subscription update result.
      */
     fun updateConfigViaSub(it: SubscriptionCache): SubscriptionUpdateResult {
-        DiagnosticLogger.record("SUBSCRIPTION_HTTP", "download started subId=${it.guid} name=${it.subscription.remarks} enabled=${it.subscription.enabled} insecureUrlAllowed=${it.subscription.allowInsecureUrl}")
         try {
             // Check if disabled
             if (!it.subscription.enabled) {
-                DiagnosticLogger.warning("SUBSCRIPTION_HTTP", "download skipped subId=${it.guid} reason=subscription_disabled")
                 return SubscriptionUpdateResult(skipCount = 1)
             }
 
@@ -497,24 +494,19 @@ object AristaVpnConfigManager {
                 || TextUtils.isEmpty(it.subscription.remarks)
                 || TextUtils.isEmpty(it.subscription.url)
             ) {
-                DiagnosticLogger.warning(
-                    "SUBSCRIPTION_HTTP",
-                    "download skipped reason=required_subscription_field_missing subIdPresent=${it.guid.isNotEmpty()} namePresent=${it.subscription.remarks.isNotEmpty()} urlPresent=${it.subscription.url.isNotEmpty()}"
-                )
                 return SubscriptionUpdateResult(skipCount = 1)
             }
 
             val url = HttpUtil.toIdnUrl(it.subscription.url)
             if (!Utils.isValidUrl(url)) {
-                DiagnosticLogger.warning("SUBSCRIPTION_HTTP", "download rejected subId=${it.guid} reason=invalid_url")
                 return SubscriptionUpdateResult(failureCount = 1)
             }
             if (!it.subscription.allowInsecureUrl) {
                 if (!Utils.isValidSubUrl(url)) {
-                    DiagnosticLogger.warning("SUBSCRIPTION_HTTP", "download rejected subId=${it.guid} reason=subscription_url_validation_failed")
                     return SubscriptionUpdateResult(failureCount = 1)
                 }
             }
+            LogUtil.i(AppConfig.TAG, url)
             val userAgent = it.subscription.userAgent
             val requestHeaders = it.subscription.requestHeaders
             val proxyUsername = SettingsManager.getSocksUsername()
@@ -546,12 +538,10 @@ object AristaVpnConfigManager {
                     captureUsageInfo
                 )
             } catch (e: Exception) {
-                DiagnosticLogger.failure("SUBSCRIPTION_HTTP", "proxy-routed HTTP attempt failed subId=${it.guid}", e)
-                LogUtil.e(AppConfig.ARISTA_PACKAGE, "Update subscription: proxy attempt failed (${e.javaClass.simpleName}); see sanitized diagnostic details")
+                LogUtil.e(AppConfig.ARISTA_PACKAGE, "Update subscription: proxy not ready or other error", e)
                 ""
             }
             if (configText.isEmpty()) {
-                DiagnosticLogger.warning("SUBSCRIPTION_HTTP", "first HTTP attempt returned empty content subId=${it.guid}; retrying without configured proxy")
                 configText = try {
                     HttpUtil.getUrlContentWithUserAgent(
                         UrlContentRequest(
@@ -562,24 +552,20 @@ object AristaVpnConfigManager {
                         captureUsageInfo
                     )
                 } catch (e: Exception) {
-                    DiagnosticLogger.failure("SUBSCRIPTION_HTTP", "direct HTTP retry failed subId=${it.guid}", e)
-                    LogUtil.e(AppConfig.TAG, "Update subscription: direct attempt failed (${e.javaClass.simpleName}); see sanitized diagnostic details")
+                    LogUtil.e(AppConfig.TAG, "Update subscription: Failed to get URL content with user agent", e)
                     ""
                 }
             }
             if (configText.isEmpty()) {
-                DiagnosticLogger.failure("SUBSCRIPTION_HTTP", "download failed subId=${it.guid} reason=empty_response_after_proxy_and_direct_attempts")
                 return SubscriptionUpdateResult(failureCount = 1)
             }
 
-            DiagnosticLogger.record("SUBSCRIPTION_HTTP", "HTTP response received subId=${it.guid} chars=${configText.length}; parsing profiles")
             val count = parseConfigViaSub(configText, it.guid, false)
             if (count > 0) {
                 it.subscription.lastUpdated = System.currentTimeMillis()
                 // Replaced on every successful update so the box disappears if the panel stops sending the headers.
                 it.subscription.usageInfo = usageInfo
                 MmkvManager.encodeSubscription(it.guid, it.subscription)
-                DiagnosticLogger.record("SUBSCRIPTION_HTTP", "download succeeded subId=${it.guid} parsedConfigCount=$count")
                 LogUtil.i(AppConfig.TAG, "Subscription updated: ${it.subscription.remarks}, $count configs")
                 return SubscriptionUpdateResult(
                     configCount = count,
@@ -587,12 +573,10 @@ object AristaVpnConfigManager {
                 )
             } else {
                 // Got response but no valid configs parsed
-                DiagnosticLogger.failure("SUBSCRIPTION_HTTP", "download parsing failed subId=${it.guid} reason=response_received_but_zero_valid_configs")
                 return SubscriptionUpdateResult(failureCount = 1)
             }
         } catch (e: Exception) {
-            DiagnosticLogger.failure("SUBSCRIPTION_HTTP", "download crashed subId=${it.guid} name=${it.subscription.remarks}", e)
-            LogUtil.e(AppConfig.TAG, "Failed to update config via subscription (${e.javaClass.simpleName}); see sanitized diagnostic details")
+            LogUtil.e(AppConfig.TAG, "Failed to update config via subscription", e)
             return SubscriptionUpdateResult(failureCount = 1)
         }
     }
