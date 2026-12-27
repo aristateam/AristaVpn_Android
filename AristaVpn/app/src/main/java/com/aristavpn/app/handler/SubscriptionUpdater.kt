@@ -249,11 +249,22 @@ object SubscriptionUpdater {
      */
     fun onSelectedSubscriptionChanged(context: Context = AristaVpnApplication.application, subId: String) {
         val cycleWasActive = isSelectedCycleEnabled()
+        val previousCycleSubId = selectedCycleSubscriptionId()
         if (cycleWasActive) {
-            // Changing the selected subscription stops the old cycle and binds a fresh
-            // 15-minute schedule to the new selection. The VPN was stopped by the UI's
-            // subscription-switch flow, so periodic runs must not start it again.
-            startSelectedCycle(context, subId, reconnectIfRunning = false)
+            if (previousCycleSubId == subId) {
+                // App/UI initialization for the same selected subscription must preserve
+                // the existing reconnect policy and simply ensure its schedule exists.
+                val subscription = MmkvManager.decodeSubscription(subId)
+                if (subscription != null && subscription.enabled && subscription.url.isNotBlank()) {
+                    scheduleSelectedCycle(context, subId)
+                } else {
+                    disableSelectedCycle(context)
+                }
+            } else {
+                // A user-selected subscription change is a hard stop for the old VPN
+                // session. Rebind the cycle, but never let its next run start that VPN.
+                startSelectedCycle(context, subId, reconnectIfRunning = false)
+            }
         } else {
             disableSelectedCycle(context)
         }
