@@ -15,7 +15,6 @@ import com.aristavpn.app.extension.serializable
 import com.aristavpn.app.handler.AristaVpnConfigManager
 import com.aristavpn.app.handler.AppLocaleManager
 import com.aristavpn.app.handler.MmkvManager
-import com.aristavpn.app.handler.SubscriptionUpdater
 import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.helper.NotificationHelper
 import com.aristavpn.app.util.LogUtil
@@ -141,9 +140,6 @@ class SubscriptionUpdateService : Service() {
                         val subscriptionMutex = subscriptionMutexes.computeIfAbsent(subId) { Mutex() }
                         subscriptionMutex.withLock {
                             updateSingle(subId, message.forcedUpdate)
-                            if (message.reconnectIfRunning) {
-                                reconnectToBestTestedServer(subId)
-                            }
                         }
                     }
                 }
@@ -207,28 +203,6 @@ class SubscriptionUpdateService : Service() {
         }
 
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Finished ${subItem.remarks}")
-    }
-
-    private fun reconnectToBestTestedServer(subId: String) {
-        val currentlySelectedId =
-            MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
-        if (!SubscriptionUpdater.isSelectedCycleEnabled() ||
-            SubscriptionUpdater.selectedCycleSubscriptionId() != subId ||
-            currentlySelectedId != subId ||
-            !MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)
-        ) return
-
-        val bestGuid = MmkvManager.decodeServerList(subId).mapNotNull { guid ->
-            val profile = MmkvManager.decodeServerConfig(guid) ?: return@mapNotNull null
-            val delayMillis = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
-            if (delayMillis > 0L) guid to delayMillis else null
-        }.minByOrNull { it.second }?.first ?: return
-
-        if (MmkvManager.getSelectServer() == bestGuid) return
-
-        MmkvManager.setSelectServer(bestGuid)
-        LogUtil.i(AppConfig.TAG, "Subscription cycle selected a faster server for $subId: $bestGuid")
-        MessageHelper.sendMsg2Service(this, AppConfig.MSG_STATE_RESTART, "")
     }
 
     private suspend fun testSubscriptionServers(sub: SubscriptionCache) {
