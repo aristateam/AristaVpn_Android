@@ -70,4 +70,18 @@ class SubscriptionUpdateScopeTest {
             ),
         )
     }
+    @Test
+    fun disabledSubscriptionIsNotEligibleForAutomaticScheduling() {
+        assertEquals(
+            false,
+            shouldScheduleSubscriptionAutoUpdate(
+                subscriptionId = "subscription-a",
+                selectedSubscriptionId = "subscription-a",
+                autoUpdate = true,
+                url = "https://example.invalid/sub",
+                enabled = false,
+            ),
+        )
+    }
+
 }
