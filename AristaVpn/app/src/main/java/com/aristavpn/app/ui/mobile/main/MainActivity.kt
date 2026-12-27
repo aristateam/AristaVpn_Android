@@ -178,6 +178,7 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     private fun handleFabAction() {
         if (mainViewModel.uiState.value.isRunning) {
+            mainViewModel.stopSelectedSubscriptionCycle()
             LauncherManager.stopService(this)
         } else {
             requestServiceStart()
@@ -239,6 +240,7 @@ open class MainActivity : HelperBaseComponentActivity() {
                 MmkvManager.setSelectServer(bestGuid)
                 mainViewModel.refreshSelectedGuid()
                 startV2Ray()
+                mainViewModel.startSelectedSubscriptionCycle(subscriptionId)
             }
         }
 
@@ -263,7 +265,8 @@ open class MainActivity : HelperBaseComponentActivity() {
                 key = AppConfig.MSG_SUB_UPDATE_START,
                 forcedUpdate = false,
                 subIds = listOf(subscriptionId),
-                requestId = requestId
+                requestId = requestId,
+                selectedOnly = true
             )
         )
     }
