@@ -22,9 +22,11 @@ internal fun shouldScheduleSubscriptionAutoUpdate(
     selectedSubscriptionId: String,
     autoUpdate: Boolean,
     url: String,
+    enabled: Boolean = true,
 ): Boolean =
     selectedSubscriptionId.isNotBlank() &&
         subscriptionId == selectedSubscriptionId &&
+        enabled &&
         autoUpdate &&
         url.isNotBlank()
 
@@ -120,7 +122,8 @@ object SubscriptionUpdater {
                 subscriptionId = subId,
                 selectedSubscriptionId = selectedSubscriptionId,
                 autoUpdate = subItem.autoUpdate,
-                url = subItem.url
+                url = subItem.url,
+                enabled = subItem.enabled
             )
         ) {
             cancelOne(context, subId)
@@ -391,7 +394,8 @@ object SubscriptionUpdater {
                     subscriptionId = subId,
                     selectedSubscriptionId = selectedSubscriptionId,
                     autoUpdate = subscription?.autoUpdate == true,
-                    url = subscription?.url.orEmpty()
+                    url = subscription?.url.orEmpty(),
+                    enabled = subscription?.enabled == true
                 )
             ) {
                 cancelOne(applicationContext, subId)
