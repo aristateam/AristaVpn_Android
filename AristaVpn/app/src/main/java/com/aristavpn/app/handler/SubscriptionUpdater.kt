@@ -230,10 +230,9 @@ object SubscriptionUpdater {
         MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_ENABLED, true)
         MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_SUB_ID, subId)
 
-        // Keep the independent 30-minute subscription update scheduled while the 15-minute
-        // selected-subscription update/test cycle is active.
+        // Schedule only this selected subscription's 15-minute cycle. Do not reconcile all
+        // standard subscription workers here: newly migrated workers could run immediately.
         scheduleSelectedCycle(context, subId)
-        sync(context)
 
         MessageHelper.sendMsg2SubscriptionService(
             context,
@@ -255,8 +254,7 @@ object SubscriptionUpdater {
         val cycleWasEnabled = isSelectedCycleEnabled()
         val previousSubId = selectedCycleSubscriptionId()
         if (cycleWasEnabled && previousSubId == subId) {
-            // Group refreshes must not restart the immediate run; only a real selection change does.
-            sync(context)
+            // Group refreshes must not restart the cycle or reschedule unrelated subscriptions.
             return
         }
         if (cycleWasEnabled) {
@@ -296,7 +294,6 @@ object SubscriptionUpdater {
             }
         }
 
-        sync(context)
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: selection changed to $subId")
     }
 
@@ -314,7 +311,6 @@ object SubscriptionUpdater {
                 )
             )
         }
-        sync(context)
         LogUtil.i(AppConfig.TAG, "Selected subscription cycle stopped")
     }
 
