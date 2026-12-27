@@ -28,6 +28,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -139,10 +140,34 @@ class SubscriptionUpdateService : Service() {
                 updateSemaphore.withPermit {
                     targetSubIds.forEach { subId ->
                         val subscriptionMutex = subscriptionMutexes.computeIfAbsent(subId) { Mutex() }
-                        subscriptionMutex.withLock {
-                            updateSingle(subId, message.forcedUpdate)
-                            if (message.reconnectIfRunning) {
-                                reconnectToBestTestedServer(subId)
+                        if (message.realDelayOnly) {
+                            // The 15-minute cycle is a dedicated test/select pass. It must not
+                            // enter the 30-minute subscription update pipeline or its cleanup/sort stages.
+                            if (!subscriptionMutex.tryLock()) {
+                                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: skipped overlapping 15-minute Real Delay cycle subId=$subId")
+                                return@forEach
+                            }
+                            try {
+                                val subItem = MmkvManager.decodeSubscription(subId)
+                                if (subItem == null || !subItem.enabled || subItem.url.isBlank()) {
+                                    LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService: skipped Real Delay cycle for invalid subscription subId=$subId")
+                                } else if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)) {
+                                    LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: skipped 15-minute Real Delay cycle because auto-test setting is OFF")
+                                } else {
+                                    testSubscriptionServers(SubscriptionCache(subId, subItem))
+                                    if (message.reconnectIfRunning) {
+                                        reconnectToBestTestedServer(subId)
+                                    }
+                                }
+                            } finally {
+                                subscriptionMutex.unlock()
+                            }
+                        } else {
+                            subscriptionMutex.withLock {
+                                updateSingle(subId, message.forcedUpdate)
+                                if (message.reconnectIfRunning) {
+                                    reconnectToBestTestedServer(subId)
+                                }
                             }
                         }
                     }
@@ -224,7 +249,7 @@ class SubscriptionUpdateService : Service() {
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Finished ${subItem.remarks}")
     }
 
-    private fun reconnectToBestTestedServer(subId: String) {
+    private suspend fun reconnectToBestTestedServer(subId: String) {
         val currentlySelectedId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
         if (!SubscriptionUpdater.isSelectedCycleEnabled() ||
@@ -233,6 +258,18 @@ class SubscriptionUpdateService : Service() {
             !MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)
         ) {
             LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=selected-cycle disabled, subscription not selected, or auto-test setting OFF")
+            return
+        }
+
+        val coreRunningResult = CompletableDeferred<Boolean>()
+        MessageHelper.sendMsg2ServiceForResult(
+            this,
+            AppConfig.MSG_STATE_QUERY_RUNNING,
+            ""
+        ) { handled -> coreRunningResult.complete(handled) }
+        val coreIsRunning = withTimeoutOrNull(3_000L) { coreRunningResult.await() } ?: false
+        if (!coreIsRunning) {
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=VPN core is not running")
             return
         }
 
