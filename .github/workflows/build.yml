@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - fix/independent-best-node-selection
+      - fix/periodic-select-first-sorted-config
   workflow_dispatch:
     inputs:
       release_tag:
