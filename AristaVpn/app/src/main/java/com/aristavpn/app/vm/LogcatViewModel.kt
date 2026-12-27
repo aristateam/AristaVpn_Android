@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.aristavpn.app.AppConfig
 import com.aristavpn.app.R
 import com.aristavpn.app.util.LogUtil
+import com.aristavpn.app.util.DiagnosticLogger
 import com.aristavpn.app.util.Utils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,8 +44,11 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun loadLogcat() {
+        DiagnosticLogger.record("LOGCAT", "manual log refresh requested")
         runLogcat("-b", "all", "-d", "-v", "threadtime") { lines ->
-            allLogs = lines.asReversed()
+            val persisted = DiagnosticLogger.readLogs(app)
+            allLogs = (lines.asReversed() + persisted.asReversed()).distinct()
+            DiagnosticLogger.record("LOGCAT", "log refresh complete systemLines=${lines.size} persistedDiagnosticLines=${persisted.size}")
             applyFilter()
         }
     }
@@ -56,14 +60,19 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
     }
 
     fun clearLogcat() {
+        DiagnosticLogger.record("LOGCAT", "clear requested")
         runLogcat("-c") {
+            DiagnosticLogger.clear(app)
             allLogs = emptyList()
             _filteredLogs.value = emptyList()
         }
     }
 
     private fun runLogcat(vararg args: String, onSuccess: (List<String>) -> Unit) {
-        if (isLoading.value) return
+        if (isLoading.value) {
+            DiagnosticLogger.warning("LOGCAT", "logcat command skipped reason=another_command_is_running args=${args.joinToString(" ")}")
+            return
+        }
         launchLoading {
             try {
                 val lines = withContext(Dispatchers.IO) {
@@ -78,7 +87,8 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
                     }
                 }
                 onSuccess(lines)
-            } catch (e: IOException) {
+            } catch (e: Exception) {
+                DiagnosticLogger.failure("LOGCAT", "failed to execute logcat args=${args.joinToString(" ")}", e)
                 LogUtil.e(AppConfig.TAG, "Failed to run logcat ${args.first()}", e)
                 toastError(R.string.toast_failure)
             }
@@ -87,6 +97,7 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
 
     fun shareLogcat(cacheDir: File) {
         viewModelScope.launch(Dispatchers.IO) {
+            DiagnosticLogger.record("LOGCAT", "share requested currentLines=${allLogs.size}")
             val logText = allLogs.joinToString("\n")
 
             try {
