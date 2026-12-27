@@ -4,10 +4,20 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkerParameters
+import androidx.work.multiprocess.RemoteWorkManager
+import androidx.work.workDataOf
+import com.aristavpn.app.AristaVpnApplication
 import com.aristavpn.app.AppConfig
 import com.aristavpn.app.R
 import com.aristavpn.app.core.CoreNativeManager
 import com.aristavpn.app.dto.RealPingEvent
+import com.aristavpn.app.dto.SubscriptionUpdateMessage
 import com.aristavpn.app.dto.SubscriptionUpdateMessage
 import com.aristavpn.app.dto.entities.SubscriptionCache
 import com.aristavpn.app.enums.NotificationChannelType
@@ -15,9 +25,9 @@ import com.aristavpn.app.extension.serializable
 import com.aristavpn.app.handler.AristaVpnConfigManager
 import com.aristavpn.app.handler.AppLocaleManager
 import com.aristavpn.app.handler.MmkvManager
-import com.aristavpn.app.handler.SubscriptionUpdater
 import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.helper.NotificationHelper
+import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.util.LogUtil
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +41,8 @@ import kotlinx.coroutines.sync.withPermit
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.TimeUnit
+import com.aristavpn.app.handler.SubscriptionUpdater
 
 internal fun resolveSubscriptionUpdateTargets(
     requestedSubIds: List<String>,
@@ -44,6 +56,147 @@ internal fun resolveSubscriptionUpdateTargets(
 }
 
 class SubscriptionUpdateService : Service() {
+    companion object {
+        private const val SELECTED_CYCLE_WORK_NAME = "selected_subscription_update_cycle"
+        private const val KEY_SELECTED_CYCLE_ENABLED = "selected_subscription_cycle_enabled"
+        private const val KEY_SELECTED_CYCLE_SUB_ID = "selected_subscription_cycle_sub_id"
+        private const val KEY_SELECTED_CYCLE_INPUT_SUB_ID = "selectedCycleSubId"
+        private const val SELECTED_CYCLE_INTERVAL_MINUTES = 15L
+
+        fun isSelectedCycleEnabled(): Boolean =
+            MmkvManager.decodeSettingsBool(KEY_SELECTED_CYCLE_ENABLED, false)
+
+        fun selectedCycleSubscriptionId(): String =
+            MmkvManager.decodeSettingsString(KEY_SELECTED_CYCLE_SUB_ID, "").orEmpty()
+
+        fun disableSelectedCycle(context: Context = AristaVpnApplication.application) {
+            MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_ENABLED, false)
+            MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_SUB_ID, "")
+            RemoteWorkManager.getInstance(context).cancelUniqueWork(SELECTED_CYCLE_WORK_NAME)
+        }
+
+        /** Start immediately, then dispatch the selected subscription every 15 minutes. */
+        fun startSelectedCycle(context: Context = AristaVpnApplication.application, subId: String) {
+            val currentlySelectedId =
+                MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+            val subscription = MmkvManager.decodeSubscription(subId)
+            val invalidReason = when {
+                subId.isBlank() -> "requested subscription ID is blank"
+                currentlySelectedId != subId -> "requested subscription is not selected; current selected ID=$currentlySelectedId"
+                subscription == null -> "subscription record not found"
+                !subscription.enabled -> "subscription is disabled"
+                subscription.url.isBlank() -> "subscription URL is empty"
+                else -> null
+            }
+            if (invalidReason != null) {
+                disableSelectedCycle(context)
+                LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.startSelectedCycle: FAILED subId=$subId reason=$invalidReason")
+                return
+            }
+
+            MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_ENABLED, true)
+            MmkvManager.encodeSettings(KEY_SELECTED_CYCLE_SUB_ID, subId)
+            scheduleSelectedCycle(context, subId)
+            MessageHelper.sendMsg2SubscriptionService(
+                context,
+                SubscriptionUpdateMessage(
+                    AppConfig.MSG_SUB_UPDATE_START,
+                    false,
+                    listOf(subId),
+                    reconnectIfRunning = true,
+                    selectedOnly = true
+                )
+            )
+            LogUtil.i(AppConfig.TAG, "Selected subscription cycle started for $subId (15-minute interval)")
+        }
+
+        /** Rebind the running cycle to the newly selected subscription. */
+        fun onSelectedSubscriptionChanged(
+            context: Context = AristaVpnApplication.application,
+            subId: String
+        ) {
+            val wasEnabled = isSelectedCycleEnabled()
+            if (wasEnabled) startSelectedCycle(context, subId) else disableSelectedCycle(context)
+            SubscriptionUpdater.sync(context)
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: selected subscription changed to $subId")
+        }
+
+        fun stopSelectedCycle(context: Context = AristaVpnApplication.application) {
+            disableSelectedCycle(context)
+            MessageHelper.sendMsg2SubscriptionService(
+                context,
+                SubscriptionUpdateMessage(AppConfig.MSG_SUB_UPDATE_CANCEL, false)
+            )
+            LogUtil.i(AppConfig.TAG, "Selected subscription cycle stopped")
+        }
+
+        private fun scheduleSelectedCycle(context: Context, subId: String) {
+            val request = PeriodicWorkRequestBuilder<SelectedCycleTask>(
+                SELECTED_CYCLE_INTERVAL_MINUTES,
+                TimeUnit.MINUTES
+            )
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                )
+                .setInputData(workDataOf(KEY_SELECTED_CYCLE_INPUT_SUB_ID to subId))
+                .setInitialDelay(SELECTED_CYCLE_INTERVAL_MINUTES, TimeUnit.MINUTES)
+                .addTag(SELECTED_CYCLE_WORK_NAME)
+                .build()
+
+            RemoteWorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                SELECTED_CYCLE_WORK_NAME,
+                ExistingPeriodicWorkPolicy.REPLACE,
+                request
+            )
+        }
+    }
+
+    /** WorkManager entry point for the service-owned 15-minute cycle. */
+    class SelectedCycleTask(context: Context, params: WorkerParameters) :
+        CoroutineWorker(context, params) {
+        override suspend fun doWork(): Result {
+            val requestedSubId = inputData.getString(KEY_SELECTED_CYCLE_INPUT_SUB_ID)
+                ?: run {
+                    LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.SelectedCycleTask.doWork: FAILED reason=selected subscription ID missing from worker input")
+                    return Result.failure()
+                }
+            val currentlySelectedId =
+                MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+            if (!isSelectedCycleEnabled() ||
+                selectedCycleSubscriptionId() != requestedSubId ||
+                currentlySelectedId != requestedSubId
+            ) {
+                LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.SelectedCycleTask.doWork: SKIPPED subId=$requestedSubId reason=cycle disabled, cycle binding changed, or selected subscription changed")
+                return Result.success()
+            }
+
+            val subscription = MmkvManager.decodeSubscription(requestedSubId)
+                ?: run {
+                    LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.SelectedCycleTask.doWork: FAILED subId=$requestedSubId reason=subscription record not found")
+                    return Result.failure()
+                }
+            if (!subscription.enabled || subscription.url.isBlank()) {
+                LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService.SelectedCycleTask.doWork: FAILED subId=$requestedSubId reason=subscription disabled or URL empty")
+                return Result.failure()
+            }
+
+            MessageHelper.sendMsg2SubscriptionService(
+                applicationContext,
+                SubscriptionUpdateMessage(
+                    AppConfig.MSG_SUB_UPDATE_START,
+                    false,
+                    listOf(requestedSubId),
+                    reconnectIfRunning = true,
+                    selectedOnly = true
+                )
+            )
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.SelectedCycleTask.doWork: dispatched 15-minute update/test/best-node cycle subId=$requestedSubId")
+            return Result.success()
+        }
+    }
+
 
     override fun attachBaseContext(newBase: Context?) {
         super.attachBaseContext(newBase?.let(AppLocaleManager::localizedContext))
@@ -257,11 +410,11 @@ class SubscriptionUpdateService : Service() {
     private fun reconnectToBestTestedServer(subId: String) {
         val currentlySelectedId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
-        if (!SubscriptionUpdater.isSelectedCycleEnabled()) {
+        if (!isSelectedCycleEnabled()) {
             LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=15-minute selected cycle is disabled")
             return
         }
-        if (SubscriptionUpdater.selectedCycleSubscriptionId() != subId) {
+        if (selectedCycleSubscriptionId() != subId) {
             LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=cycle is bound to another subscription")
             return
         }
