@@ -26,7 +26,7 @@ internal fun shouldScheduleSubscriptionAutoUpdate(
     selectedSubscriptionId.isNotBlank() &&
         subscriptionId == selectedSubscriptionId &&
         autoUpdate &&
-        url.isNotEmpty()
+        url.isNotBlank()
 
 object SubscriptionUpdater {
 
@@ -256,7 +256,8 @@ object SubscriptionUpdater {
                 // the existing reconnect policy and simply ensure its schedule exists.
                 val subscription = MmkvManager.decodeSubscription(subId)
                 if (subscription != null && subscription.enabled && subscription.url.isNotBlank()) {
-                    scheduleSelectedCycle(context, subId)
+                    scheduleSelectedCycle(context, subId, ExistingPeriodicWorkPolicy.KEEP)
+                    LogUtil.i(AppConfig.TAG, "Selected cycle schedule preserved subId=$subId policy=KEEP reason=same subscription reinitialized")
                 } else {
                     disableSelectedCycle(context)
                 }
@@ -286,7 +287,11 @@ object SubscriptionUpdater {
         LogUtil.i(AppConfig.TAG, "Selected subscription cycle stopped")
     }
 
-    private fun scheduleSelectedCycle(context: Context, subId: String) {
+    private fun scheduleSelectedCycle(
+        context: Context,
+        subId: String,
+        policy: ExistingPeriodicWorkPolicy = ExistingPeriodicWorkPolicy.REPLACE
+    ) {
         val request = PeriodicWorkRequestBuilder<SelectedCycleTask>(
             SELECTED_CYCLE_INTERVAL_MINUTES,
             TimeUnit.MINUTES
@@ -303,8 +308,12 @@ object SubscriptionUpdater {
 
         RemoteWorkManager.getInstance(context).enqueueUniquePeriodicWork(
             SELECTED_CYCLE_WORK_NAME,
-            ExistingPeriodicWorkPolicy.REPLACE,
+            policy,
             request
+        )
+        LogUtil.i(
+            AppConfig.TAG,
+            "Selected cycle scheduled subId=$subId interval=${SELECTED_CYCLE_INTERVAL_MINUTES}min initialDelay=${SELECTED_CYCLE_INTERVAL_MINUTES}min policy=$policy workName=$SELECTED_CYCLE_WORK_NAME"
         )
     }
 
@@ -312,20 +321,31 @@ object SubscriptionUpdater {
         CoroutineWorker(context, params) {
         override suspend fun doWork(): Result {
             val requestedSubId = inputData.getString(KEY_SELECTED_CYCLE_INPUT_SUB_ID)
-                ?: return Result.success()
+                ?: run {
+                    LogUtil.e(AppConfig.TAG, "SelectedCycleTask: ABORT reason=missing input subscription ID")
+                    return Result.success()
+                }
             val currentlySelectedId =
                 MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
-            if (!MmkvManager.decodeSettingsBool(KEY_SELECTED_CYCLE_ENABLED, false) ||
-                MmkvManager.decodeSettingsString(KEY_SELECTED_CYCLE_SUB_ID, "") != requestedSubId ||
-                currentlySelectedId != requestedSubId
-            ) {
+            val cycleEnabled = MmkvManager.decodeSettingsBool(KEY_SELECTED_CYCLE_ENABLED, false)
+            val storedCycleSubId = MmkvManager.decodeSettingsString(KEY_SELECTED_CYCLE_SUB_ID, "").orEmpty()
+            LogUtil.i(AppConfig.TAG, "SelectedCycleTask: START requestedSubId=$requestedSubId selectedSubId=$currentlySelectedId cycleSubId=$storedCycleSubId enabled=$cycleEnabled runAttempt=$runAttemptCount")
+            if (!cycleEnabled || storedCycleSubId != requestedSubId || currentlySelectedId != requestedSubId) {
+                LogUtil.w(AppConfig.TAG, "SelectedCycleTask: SKIPPED subId=$requestedSubId reason=cycle state mismatch enabled=$cycleEnabled cycleSubId=$storedCycleSubId selectedSubId=$currentlySelectedId")
                 return Result.success()
             }
 
             val subscription = MmkvManager.decodeSubscription(requestedSubId)
-                ?: return Result.success()
-            if (!subscription.enabled || subscription.url.isBlank()) return Result.success()
+                ?: run {
+                    LogUtil.w(AppConfig.TAG, "SelectedCycleTask: SKIPPED subId=$requestedSubId reason=subscription record missing")
+                    return Result.success()
+                }
+            if (!subscription.enabled || subscription.url.isBlank()) {
+                LogUtil.w(AppConfig.TAG, "SelectedCycleTask: SKIPPED subId=$requestedSubId reason=subscription disabled or URL blank enabled=${subscription.enabled}")
+                return Result.success()
+            }
 
+            LogUtil.i(AppConfig.TAG, "SelectedCycleTask: DISPATCH subId=$requestedSubId action=RealDelayOnly selectedOnly=true reconnectIfRunning=${MmkvManager.decodeSettingsBool(KEY_SELECTED_CYCLE_RECONNECT_IF_RUNNING, false)}")
             MessageHelper.sendMsg2SubscriptionService(
                 applicationContext,
                 SubscriptionUpdateMessage(
@@ -340,6 +360,7 @@ object SubscriptionUpdater {
                     realDelayOnly = true
                 )
             )
+            LogUtil.i(AppConfig.TAG, "SelectedCycleTask: DISPATCHED subId=$requestedSubId result=service-start-requested")
             return Result.success()
         }
     }
@@ -356,7 +377,7 @@ object SubscriptionUpdater {
         @SuppressLint("MissingPermission")
         override suspend fun doWork(): Result {
             val subId = inputData.getString(KEY_SUB_ID)
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdater update starting via Service: $subId")
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdater.UpdateTask: START subId=$subId selectedSubId=${MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()} attempt=$runAttemptCount")
 
             if (subId.isNullOrEmpty()) {
                 LogUtil.w(AppConfig.TAG, "SubscriptionUpdater: missing subId in worker input")
@@ -374,13 +395,14 @@ object SubscriptionUpdater {
                 )
             ) {
                 cancelOne(applicationContext, subId)
-                LogUtil.i(
+                LogUtil.w(
                     AppConfig.TAG,
-                    "SubscriptionUpdater: skipped stale/non-selected worker for $subId"
+                    "SubscriptionUpdater.UpdateTask: SKIPPED subId=$subId selectedSubId=$selectedSubscriptionId reason=worker no longer eligible autoUpdate=${subscription?.autoUpdate} urlPresent=${!subscription?.url.isNullOrBlank()}"
                 )
                 return Result.success()
             }
 
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdater.UpdateTask: ELIGIBLE subId=$subId action=update-and-test forced=true")
             updateLastUpdatedAndReschedule(applicationContext, subId)
 
             MessageHelper.sendMsg2SubscriptionService(
@@ -392,6 +414,7 @@ object SubscriptionUpdater {
                     selectedOnly = true
                 )
             )
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdater.UpdateTask: DISPATCHED subId=$subId result=service-start-requested")
 
             return Result.success()
         }
