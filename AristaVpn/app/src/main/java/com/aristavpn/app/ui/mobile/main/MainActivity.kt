@@ -199,6 +199,7 @@ open class MainActivity : HelperBaseComponentActivity() {
 
         val subscriptionId = mainViewModel.uiState.value.selectedGroupId
         if (subscriptionId.isBlank()) {
+            mainViewModel.uiState.value.selectedGuid?.let(mainViewModel::updateSelectedGuid)
             startV2Ray()
             return
         }
