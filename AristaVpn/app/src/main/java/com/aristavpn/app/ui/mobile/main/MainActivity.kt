@@ -223,21 +223,19 @@ open class MainActivity : HelperBaseComponentActivity() {
 
                 val guids = MmkvManager.decodeServerList(subscriptionId)
                 val available = guids.filter { guid ->
-                    MmkvManager.decodeServerConfig(guid) != null &&
-                        (MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L) >= 0L
+                    MmkvManager.decodeServerConfig(guid) != null
                 }
-                val bestGuid = available.mapNotNull { guid ->
-                    val delay = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
-                    if (delay > 0L) guid to delay else null
-                }.minByOrNull { it.second }?.first ?: available.firstOrNull()
+                val selectedGuid = MmkvManager.getSelectServer()
+                    ?.takeIf { it in available }
+                    ?: available.firstOrNull()
 
-                if (bestGuid.isNullOrBlank()) {
+                if (selectedGuid.isNullOrBlank()) {
                     toast(R.string.toast_config_file_invalid)
                     return
                 }
 
-                MmkvManager.setSelectServer(bestGuid)
-                mainViewModel.refreshSelectedGuid()
+                // Preserve the current selection regardless of its measured delay and pin it first.
+                mainViewModel.updateSelectedGuid(selectedGuid)
                 startV2Ray()
             }
         }
