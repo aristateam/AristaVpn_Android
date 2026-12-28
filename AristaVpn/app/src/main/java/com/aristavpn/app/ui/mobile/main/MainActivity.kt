@@ -257,9 +257,11 @@ open class MainActivity : HelperBaseComponentActivity() {
             toast(R.string.toast_failure)
         }
         pendingStartTimeout = timeout
-        startPreparationHandler.postDelayed(timeout, 15 * 60 * 1000L)
+        // Initial subscription refresh plus Real Delay can exceed 15 minutes on
+        // large subscriptions or slow networks; retain a longer safety timeout.
+        startPreparationHandler.postDelayed(timeout, 30 * 60 * 1000L)
 
-        MessageHelper.sendMsg2SubscriptionService(
+        val dispatched = MessageHelper.sendMsg2SubscriptionServiceChecked(
             this,
             SubscriptionUpdateMessage(
                 key = AppConfig.MSG_SUB_UPDATE_START,
@@ -269,6 +271,10 @@ open class MainActivity : HelperBaseComponentActivity() {
                 selectedOnly = true
             )
         )
+        if (!dispatched) {
+            cancelPendingStartPreparation()
+            toast(R.string.toast_failure)
+        }
     }
 
     private fun cancelPendingStartPreparation() {
