@@ -236,12 +236,12 @@ class SubscriptionUpdateService : Service() {
             return
         }
 
-        val bestGuid = MmkvManager.decodeServerList(subId).mapNotNull { guid ->
-            val profile = MmkvManager.decodeServerConfig(guid) ?: return@mapNotNull null
-            val delayMillis = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
-            if (delayMillis > 0L) guid to delayMillis else null
-        }.minByOrNull { it.second }?.first ?: run {
-            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=no successful positive Real Delay result")
+        // Auto sort has already established the subscription order. Select its first valid profile
+        // without consulting Real Delay values.
+        val bestGuid = MmkvManager.decodeServerList(subId).firstOrNull { guid ->
+            MmkvManager.decodeServerConfig(guid) != null
+        } ?: run {
+            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=no valid profile in sorted subscription")
             return
         }
 
@@ -251,8 +251,8 @@ class SubscriptionUpdateService : Service() {
         }
 
         MmkvManager.setSelectServer(bestGuid)
-        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: selected best tested node subId=$subId nodeGuid=$bestGuid")
-        LogUtil.i(AppConfig.TAG, "Subscription cycle selected a faster server for $subId: $bestGuid")
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: selected first valid node from sorted subscription subId=$subId nodeGuid=$bestGuid")
+        LogUtil.i(AppConfig.TAG, "Subscription cycle selected the first valid node from the sorted subscription for $subId: $bestGuid")
         MessageHelper.sendMsg2Service(this, AppConfig.MSG_STATE_RESTART, "")
     }
 

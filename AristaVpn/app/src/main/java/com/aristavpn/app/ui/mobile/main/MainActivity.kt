@@ -222,14 +222,8 @@ open class MainActivity : HelperBaseComponentActivity() {
                 if (mainViewModel.uiState.value.selectedGroupId != subscriptionId) return
 
                 val guids = MmkvManager.decodeServerList(subscriptionId)
-                val available = guids.filter { guid ->
-                    MmkvManager.decodeServerConfig(guid) != null &&
-                        (MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L) >= 0L
-                }
-                val bestGuid = available.mapNotNull { guid ->
-                    val delay = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
-                    if (delay > 0L) guid to delay else null
-                }.minByOrNull { it.second }?.first ?: available.firstOrNull()
+                // Auto sort has already established the subscription order.
+                // Always connect to the first valid profile; never rank profiles by ping.
 
                 if (bestGuid.isNullOrBlank()) {
                     toast(R.string.toast_config_file_invalid)
