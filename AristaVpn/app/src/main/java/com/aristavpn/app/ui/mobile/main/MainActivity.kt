@@ -178,7 +178,6 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     private fun handleFabAction() {
         if (mainViewModel.uiState.value.isRunning) {
-            mainViewModel.stopSelectedSubscriptionCycle()
             LauncherManager.stopService(this)
         } else {
             requestServiceStart()
