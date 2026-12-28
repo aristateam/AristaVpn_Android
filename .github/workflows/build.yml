@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - fix/independent-best-node-selection
+      - feature/path2-selected-subscription-15m-reopen
   pull_request:
     branches:
       - main
