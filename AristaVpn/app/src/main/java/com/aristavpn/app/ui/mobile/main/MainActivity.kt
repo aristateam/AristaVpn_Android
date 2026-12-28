@@ -224,6 +224,9 @@ open class MainActivity : HelperBaseComponentActivity() {
                 val guids = MmkvManager.decodeServerList(subscriptionId)
                 // Auto sort has already established the subscription order.
                 // Always connect to the first valid profile; never rank profiles by ping.
+                val bestGuid = guids.firstOrNull { guid ->
+                    MmkvManager.decodeServerConfig(guid) != null
+                }
 
                 if (bestGuid.isNullOrBlank()) {
                     toast(R.string.toast_config_file_invalid)
