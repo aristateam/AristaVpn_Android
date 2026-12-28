@@ -208,6 +208,18 @@ object MmkvManager {
             order
         }
 
+    /** Moves the selected server to the first position without changing other entries. */
+    internal fun moveServerToFirst(groupId: String, guid: String): Boolean =
+        withProfileIndexLock {
+            val order = decodeServerList(groupId)
+            val index = order.indexOf(guid)
+            if (index <= 0) return@withProfileIndexLock false
+            order.removeAt(index)
+            order.add(0, guid)
+            requireStorageWrite(persistServerList(order, groupId), "Failed to prioritize selected profile")
+            true
+        }
+
 
     /**
      * Decodes the server list for a given subscription.
