@@ -326,7 +326,7 @@ object SubscriptionUpdater {
                 ?: return Result.success()
             if (!subscription.enabled || subscription.url.isBlank()) return Result.success()
 
-            MessageHelper.sendMsg2SubscriptionService(
+            val dispatched = MessageHelper.sendMsg2SubscriptionServiceChecked(
                 applicationContext,
                 SubscriptionUpdateMessage(
                     AppConfig.MSG_SUB_UPDATE_START,
@@ -340,7 +340,7 @@ object SubscriptionUpdater {
                     realDelayOnly = true
                 )
             )
-            return Result.success()
+            return if (dispatched) Result.success() else Result.retry()
         }
     }
 
