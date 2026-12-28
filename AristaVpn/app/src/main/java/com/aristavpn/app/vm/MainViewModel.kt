@@ -897,7 +897,14 @@ class MainViewModel(
 
     fun updateSelectedGuid(guid: String) {
         setSelectServer(guid)
+        val groupId = uiState.value.selectedGroupId
+        val orderChanged = MmkvManager.moveServerToFirst(groupId, guid)
         _uiState.update { it.copy(selectedGuid = guid) }
+        if (orderChanged) {
+            viewModelScope.launch(ioDispatcher) {
+                updateGroupUi(groupId, loadGroup(groupId, forceRefresh = true))
+            }
+        }
     }
 
     fun refreshSelectedGuid() {
