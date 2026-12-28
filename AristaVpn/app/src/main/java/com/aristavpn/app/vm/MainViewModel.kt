@@ -1076,6 +1076,7 @@ class MainViewModel(
 
     // ---------- Running state ----------
     private fun updateRunningState(running: Boolean, clearTestingText: Boolean = true) {
+        val wasRunning = _uiState.value.isRunning
         if (!running || clearTestingText) testRequests.invalidateCurrent()
         _uiState.update { state ->
             state.copy(
@@ -1084,6 +1085,29 @@ class MainViewModel(
                 status = if (!clearTestingText && state.isRunning == running) state.status
                 else if (running) MainStatus.Connected else MainStatus.Disconnected
             )
+        }
+        if (running && !wasRunning) prioritizeSelectedProfileAfterConnection()
+    }
+
+    private fun prioritizeSelectedProfileAfterConnection() {
+        val selectedGuid = getSelectServer() ?: return
+        val profile = decodeServerConfig(selectedGuid) ?: return
+        val groupId = profile.subscriptionId.ifEmpty { AppConfig.DEFAULT_SUBSCRIPTION_ID }
+
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                if (!MmkvManager.moveServerToFirst(groupId, selectedGuid)) return@launch
+                val visibleGroupId = uiState.value.selectedGroupId
+                cacheMutex.withLock {
+                    groupDataCache.remove(groupId)
+                    groupDataCache.remove("")
+                }
+                updateGroupUi(visibleGroupId, loadGroup(visibleGroupId, forceRefresh = true))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to move selected profile to first after connection", error)
+            }
         }
     }
 
