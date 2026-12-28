@@ -28,7 +28,7 @@ internal fun shouldScheduleSubscriptionAutoUpdate(
         subscriptionId == selectedSubscriptionId &&
         autoUpdate &&
         enabled &&
-        url.isNotEmpty()
+        url.isNotBlank()
 
 object SubscriptionUpdater {
 
