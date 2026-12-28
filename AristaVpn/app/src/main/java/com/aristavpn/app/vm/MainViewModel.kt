@@ -1100,6 +1100,7 @@ class MainViewModel(
     // ---------- Running state ----------
     private fun updateRunningState(running: Boolean, clearTestingText: Boolean = true) {
         if (!running || clearTestingText) testRequests.invalidateCurrent()
+        if (running) getSelectServer()?.let(::updateSelectedGuid)
         _uiState.update { state ->
             state.copy(
                 isRunning = running,
