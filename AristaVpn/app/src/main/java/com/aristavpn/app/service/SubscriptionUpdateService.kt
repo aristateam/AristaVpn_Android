@@ -124,11 +124,28 @@ class SubscriptionUpdateService : Service() {
     private fun handleUpdateStart(message: SubscriptionUpdateMessage, requestId: String?) {
         val currentlySelectedId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
-        val targetSubIds = resolveSubscriptionUpdateTargets(
-            requestedSubIds = message.subIds,
-            currentlySelectedId = currentlySelectedId,
-            selectedOnly = message.selectedOnly
-        )
+        // A periodic Real Delay cycle is strictly bound to the active selected
+        // subscription. Enforce this here even if a caller accidentally omits
+        // selectedOnly or supplies a broader subscription list.
+        val targetSubIds = if (message.realDelayOnly) {
+            val cycleSubId = SubscriptionUpdater.selectedCycleSubscriptionId()
+            if (
+                SubscriptionUpdater.isSelectedCycleEnabled() &&
+                currentlySelectedId.isNotBlank() &&
+                cycleSubId == currentlySelectedId &&
+                message.subIds.contains(currentlySelectedId)
+            ) {
+                listOf(currentlySelectedId)
+            } else {
+                emptyList()
+            }
+        } else {
+            resolveSubscriptionUpdateTargets(
+                requestedSubIds = message.subIds,
+                currentlySelectedId = currentlySelectedId,
+                selectedOnly = message.selectedOnly
+            )
+        }
         if (targetSubIds.isEmpty()) {
             LogUtil.w(
                 AppConfig.TAG,
