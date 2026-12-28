@@ -189,9 +189,13 @@ class SubscriptionUpdateService : Service() {
                                     LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: skipped 15-minute Real Delay cycle because auto-test setting is OFF")
                                 } else {
                                     testSubscriptionServers(SubscriptionCache(subId, subItem), cycleOnly = true)
-                                    if (message.reconnectIfRunning) {
-                                        reconnectToBestTestedServer(subId)
-                                    }
+                                    // Always select the best result after the periodic test.
+                                    // reconnectIfRunning controls only whether an active VPN is restarted.
+                                    reconnectToBestTestedServer(
+                                        subId,
+                                        allowSelectionWhenVpnStopped = true,
+                                        reconnectIfRunning = message.reconnectIfRunning
+                                    )
                                 }
                             } finally {
                                 subscriptionMutex.unlock()
@@ -283,7 +287,11 @@ class SubscriptionUpdateService : Service() {
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Finished ${subItem.remarks}")
     }
 
-    private suspend fun reconnectToBestTestedServer(subId: String) {
+    private suspend fun reconnectToBestTestedServer(
+        subId: String,
+        allowSelectionWhenVpnStopped: Boolean = false,
+        reconnectIfRunning: Boolean = true
+    ) {
         val currentlySelectedId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
         if (!SubscriptionUpdater.isSelectedCycleEnabled() ||
@@ -295,20 +303,24 @@ class SubscriptionUpdateService : Service() {
             return
         }
 
-        val coreRunningResult = CompletableDeferred<Boolean>()
-        MessageHelper.sendMsg2ServiceForResult(
-            this,
-            AppConfig.MSG_STATE_QUERY_RUNNING,
-            ""
-        ) { handled -> coreRunningResult.complete(handled) }
-        val coreIsRunning = withTimeoutOrNull(3_000L) { coreRunningResult.await() } ?: false
-        if (!coreIsRunning) {
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=VPN core is not running")
-            return
+        // Preserve the existing non-cycle behavior: those callers still require a running VPN
+        // before changing the selected server. The 15-minute cycle can select while VPN is off.
+        if (!allowSelectionWhenVpnStopped) {
+            val coreRunningResult = CompletableDeferred<Boolean>()
+            MessageHelper.sendMsg2ServiceForResult(
+                this,
+                AppConfig.MSG_STATE_QUERY_RUNNING,
+                ""
+            ) { handled -> coreRunningResult.complete(handled) }
+            val coreIsRunning = withTimeoutOrNull(3_000L) { coreRunningResult.await() } ?: false
+            if (!coreIsRunning) {
+                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=VPN core is not running")
+                return
+            }
         }
 
         val bestGuid = MmkvManager.decodeServerList(subId).mapNotNull { guid ->
-            val profile = MmkvManager.decodeServerConfig(guid) ?: return@mapNotNull null
+            MmkvManager.decodeServerConfig(guid) ?: return@mapNotNull null
             val delayMillis = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
             if (delayMillis > 0L) guid to delayMillis else null
         }.minByOrNull { it.second }?.first ?: run {
@@ -321,9 +333,32 @@ class SubscriptionUpdateService : Service() {
             return
         }
 
+        // Persist the best node independently of VPN connection state.
         MmkvManager.setSelectServer(bestGuid)
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: selected best tested node subId=$subId nodeGuid=$bestGuid")
         LogUtil.i(AppConfig.TAG, "Subscription cycle selected a faster server for $subId: $bestGuid")
+
+        if (!reconnectIfRunning) {
+            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: selection saved without reconnect subId=$subId")
+            return
+        }
+
+        // For the 15-minute cycle, check VPN state only after selecting the best node.
+        // Never start the VPN if it was already stopped.
+        if (allowSelectionWhenVpnStopped) {
+            val coreRunningResult = CompletableDeferred<Boolean>()
+            MessageHelper.sendMsg2ServiceForResult(
+                this,
+                AppConfig.MSG_STATE_QUERY_RUNNING,
+                ""
+            ) { handled -> coreRunningResult.complete(handled) }
+            val coreIsRunning = withTimeoutOrNull(3_000L) { coreRunningResult.await() } ?: false
+            if (!coreIsRunning) {
+                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: best node saved; VPN remains stopped subId=$subId")
+                return
+            }
+        }
+
         MessageHelper.sendMsg2Service(this, AppConfig.MSG_STATE_RESTART, "")
     }
 
