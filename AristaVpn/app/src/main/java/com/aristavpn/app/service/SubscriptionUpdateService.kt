@@ -171,18 +171,17 @@ class SubscriptionUpdateService : Service() {
                     targetSubIds.forEach { subId ->
                         val subscriptionMutex = subscriptionMutexes.computeIfAbsent(subId) { Mutex() }
                         if (message.realDelayOnly) {
-                            // The 15-minute cycle is a dedicated test/select pass. It must not
-                            // enter the 30-minute subscription update pipeline or its cleanup/sort stages.
-                            if (!subscriptionMutex.tryLock()) {
-                                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: skipped overlapping 15-minute Real Delay cycle subId=$subId")
-                                return@forEach
-                            }
-                            try {
+                            // Wait for an in-flight update/test for this subscription instead of
+                            // silently dropping this scheduled 15-minute pass.
+                            subscriptionMutex.withLock {
+                                val stillSelectedId =
+                                    MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
                                 val subItem = MmkvManager.decodeSubscription(subId)
                                 if (subItem == null || !subItem.enabled || subItem.url.isBlank()) {
                                     LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService: skipped Real Delay cycle for invalid subscription subId=$subId")
                                 } else if (!SubscriptionUpdater.isSelectedCycleEnabled() ||
-                                    SubscriptionUpdater.selectedCycleSubscriptionId() != subId
+                                    SubscriptionUpdater.selectedCycleSubscriptionId() != subId ||
+                                    stillSelectedId != subId
                                 ) {
                                     LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: skipped inactive or stale 15-minute cycle subId=$subId")
                                 } else if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)) {
@@ -193,8 +192,6 @@ class SubscriptionUpdateService : Service() {
                                         reconnectToBestTestedServer(subId)
                                     }
                                 }
-                            } finally {
-                                subscriptionMutex.unlock()
                             }
                         } else {
                             subscriptionMutex.withLock {
