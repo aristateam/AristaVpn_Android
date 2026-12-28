@@ -343,7 +343,8 @@ object SubscriptionUpdater {
                     AppConfig.MSG_SUB_UPDATE_START,
                     true,
                     listOf(subId),
-                    selectedOnly = true
+                    selectedOnly = true,
+                    selectFirstSortedNode = true
                 )
             )
 
