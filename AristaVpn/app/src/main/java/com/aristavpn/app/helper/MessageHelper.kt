@@ -116,7 +116,15 @@ object MessageHelper {
      * @param message The subscription service message containing key and subId.
      */
     fun sendMsg2SubscriptionService(ctx: Context, message: SubscriptionUpdateMessage) {
-        try {
+        sendMsg2SubscriptionServiceChecked(ctx, message)
+    }
+
+    /**
+     * Sends a subscription-service message and reports whether Android accepted the start request.
+     * A true result confirms dispatch only; it does not claim that asynchronous work has finished.
+     */
+    fun sendMsg2SubscriptionServiceChecked(ctx: Context, message: SubscriptionUpdateMessage): Boolean {
+        return try {
             val intent = Intent()
             intent.component = ComponentName(ctx, SubscriptionUpdateService::class.java)
             intent.putExtra("content", message)
@@ -138,8 +146,10 @@ object MessageHelper {
                     ctx.startService(intent)
                 }
             }
+            true
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to send message to subscription service", e)
+            false
         }
     }
 
