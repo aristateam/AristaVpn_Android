@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - fix/independent-best-node-selection
+      - feature/path2-selected-subscription-cycle-v2
   workflow_dispatch:
     inputs:
       release_tag:
@@ -164,7 +165,7 @@ jobs:
       - name: Collect APKs for release
         run: |
           mkdir -p release-files
-          find release -type f -name '*.apk' -exec cp {} release-files/ \;
+          find release -type f -name '*.apk' -exec cp {} release-files/ \\;
           test "$(find release-files -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 5
 
       - name: Publish official GitHub release
