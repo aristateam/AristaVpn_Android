@@ -99,7 +99,8 @@ class SubscriptionUpdateViewModel(application: Application) : BaseViewModel(appl
                 AppConfig.MSG_SUB_UPDATE_START,
                 false,
                 subIds,
-                selectedOnly = selectedOnly
+                selectedOnly = selectedOnly,
+                selectFirstSortedNode = selectedOnly
             )
         )
 

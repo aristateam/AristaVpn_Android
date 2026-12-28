@@ -214,30 +214,22 @@ open class MainActivity : HelperBaseComponentActivity() {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: android.content.Context?, intent: Intent?) {
                 val receivedIntent = intent ?: return
-                if (receivedIntent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID) != requestId ||
-                    receivedIntent.getStringExtra("content") != subscriptionId
-                ) return
+                if (receivedIntent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID) != requestId) return
 
                 cancelPendingStartPreparation()
                 if (mainViewModel.uiState.value.selectedGroupId != subscriptionId) return
-
-                val guids = MmkvManager.decodeServerList(subscriptionId)
-                val available = guids.filter { guid ->
-                    MmkvManager.decodeServerConfig(guid) != null &&
-                        (MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L) >= 0L
-                }
-                val bestGuid = available.mapNotNull { guid ->
-                    val delay = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
-                    if (delay > 0L) guid to delay else null
-                }.minByOrNull { it.second }?.first ?: available.firstOrNull()
-
-                if (bestGuid.isNullOrBlank()) {
-                    toast(R.string.toast_config_file_invalid)
+                if (receivedIntent.getStringExtra("content") != subscriptionId) {
+                    toast(R.string.toast_failure)
                     return
                 }
 
-                MmkvManager.setSelectServer(bestGuid)
+                // The subscription service has already persisted the exact first GUID
+                // after Real Delay and sorting completed. Do not select or rank again here.
                 mainViewModel.refreshSelectedGuid()
+                if (mainViewModel.uiState.value.selectedGuid.isNullOrBlank()) {
+                    toast(R.string.toast_config_file_invalid)
+                    return
+                }
                 startV2Ray()
             }
         }
@@ -263,7 +255,9 @@ open class MainActivity : HelperBaseComponentActivity() {
                 key = AppConfig.MSG_SUB_UPDATE_START,
                 forcedUpdate = false,
                 subIds = listOf(subscriptionId),
-                requestId = requestId
+                requestId = requestId,
+                selectedOnly = true,
+                selectFirstSortedNode = true
             )
         )
     }

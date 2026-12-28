@@ -134,6 +134,7 @@ class SubscriptionUpdateService : Service() {
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService starting update task for ${targetSubIds.size} subscriptions")
 
         runningTasks.incrementAndGet()
+        var firstSortedNodeSelected = !message.selectFirstSortedNode
         serviceScope.launch {
             try {
                 updateSemaphore.withPermit {
@@ -141,6 +142,28 @@ class SubscriptionUpdateService : Service() {
                         val subscriptionMutex = subscriptionMutexes.computeIfAbsent(subId) { Mutex() }
                         subscriptionMutex.withLock {
                             updateSingle(subId, message.forcedUpdate)
+                            if (message.selectFirstSortedNode) {
+                                val selectedSubscriptionId =
+                                    MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
+                                val autoTestEnabled = MmkvManager.decodeSettingsBool(
+                                    AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true
+                                )
+                                val autoSortEnabled = MmkvManager.decodeSettingsBool(
+                                    AppConfig.PREF_AUTO_SORT_AFTER_TEST, true
+                                )
+                                val selectedGuid = if (
+                                    selectedSubscriptionId == subId && autoTestEnabled && autoSortEnabled
+                                ) {
+                                    selectFirstNodeFromSortedSubscription(subId)
+                                } else {
+                                    LogUtil.w(
+                                        AppConfig.TAG,
+                                        "SubscriptionUpdateService: first-sorted-node selection skipped subId=$subId selectedSub=$selectedSubscriptionId autoTest=$autoTestEnabled autoSort=$autoSortEnabled"
+                                    )
+                                    null
+                                }
+                                firstSortedNodeSelected = selectedGuid != null
+                            }
                             if (message.reconnectIfRunning) {
                                 reconnectToBestTestedServer(subId)
                             }
@@ -153,7 +176,7 @@ class SubscriptionUpdateService : Service() {
                 MessageHelper.sendMsg2UI(
                     this@SubscriptionUpdateService,
                     AppConfig.MSG_SUB_UPDATE_FINISH,
-                    targetSubIds.singleOrNull().orEmpty(),
+                    if (firstSortedNodeSelected) targetSubIds.singleOrNull().orEmpty() else "",
                     requestId
                 )
                 if (runningTasks.decrementAndGet() == 0 && activeWorkers.isEmpty()) {
@@ -224,6 +247,25 @@ class SubscriptionUpdateService : Service() {
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Finished ${subItem.remarks}")
     }
 
+    /**
+     * Selects exactly the first GUID in the final stored subscription order.
+     * This deliberately does not skip, rank, or compare profiles by delay.
+     */
+    private fun selectFirstNodeFromSortedSubscription(subId: String): String? {
+        val firstGuid = MmkvManager.decodeServerList(subId).firstOrNull()
+        if (firstGuid.isNullOrBlank()) {
+            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService: cannot select first sorted node subId=$subId reason=empty subscription")
+            return null
+        }
+        if (MmkvManager.decodeServerConfig(firstGuid) == null) {
+            LogUtil.e(AppConfig.TAG, "SubscriptionUpdateService: cannot select first sorted node subId=$subId reason=first GUID has no valid profile guid=$firstGuid")
+            return null
+        }
+        MmkvManager.setSelectServer(firstGuid)
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: selected first GUID in final sorted subscription subId=$subId nodeGuid=$firstGuid")
+        return firstGuid
+    }
+
     private fun reconnectToBestTestedServer(subId: String) {
         val currentlySelectedId =
             MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
@@ -236,23 +278,8 @@ class SubscriptionUpdateService : Service() {
             return
         }
 
-        val bestGuid = MmkvManager.decodeServerList(subId).mapNotNull { guid ->
-            val profile = MmkvManager.decodeServerConfig(guid) ?: return@mapNotNull null
-            val delayMillis = MmkvManager.decodeServerAffiliationInfo(guid)?.testDelayMillis ?: 0L
-            if (delayMillis > 0L) guid to delayMillis else null
-        }.minByOrNull { it.second }?.first ?: run {
-            LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: SKIPPED subId=$subId reason=no successful positive Real Delay result")
-            return
-        }
-
-        if (MmkvManager.getSelectServer() == bestGuid) {
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: no change subId=$subId nodeGuid=$bestGuid reason=best node already selected")
-            return
-        }
-
-        MmkvManager.setSelectServer(bestGuid)
-        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: selected best tested node subId=$subId nodeGuid=$bestGuid")
-        LogUtil.i(AppConfig.TAG, "Subscription cycle selected a faster server for $subId: $bestGuid")
+        val bestGuid = selectFirstNodeFromSortedSubscription(subId) ?: return
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.reconnectToBestTestedServer: selected first node from sorted subscription subId=$subId nodeGuid=$bestGuid")
         MessageHelper.sendMsg2Service(this, AppConfig.MSG_STATE_RESTART, "")
     }
 

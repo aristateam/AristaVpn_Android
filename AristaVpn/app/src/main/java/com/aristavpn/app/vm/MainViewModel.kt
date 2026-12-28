@@ -285,6 +285,7 @@ class MainViewModel(
 
             MainServiceEvent.SubUpdateFinish -> {
                 setupGroupTab(forceRefresh = true)
+                refreshSelectedGuid()
             }
         }
     }
