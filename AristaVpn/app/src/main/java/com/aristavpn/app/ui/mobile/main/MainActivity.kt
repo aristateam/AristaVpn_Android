@@ -236,8 +236,7 @@ open class MainActivity : HelperBaseComponentActivity() {
                     return
                 }
 
-                MmkvManager.setSelectServer(bestGuid)
-                mainViewModel.refreshSelectedGuid()
+                mainViewModel.updateSelectedGuid(bestGuid)
                 startV2Ray()
             }
         }

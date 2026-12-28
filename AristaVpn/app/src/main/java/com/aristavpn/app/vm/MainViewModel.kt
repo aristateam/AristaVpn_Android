@@ -473,7 +473,16 @@ class MainViewModel(
                 val cached = cacheMutex.withLock { groupDataCache[groupId] }
                 if (cached != null) return@withLock cached
             }
-            val servers = buildServersCache(getServerGuidList(groupId))
+            val serverGuids = getServerGuidList(groupId).toMutableList()
+            if (groupId.isBlank()) {
+                val selectedGuid = getSelectServer()
+                val selectedIndex = selectedGuid?.let(serverGuids::indexOf) ?: -1
+                if (selectedIndex > 0) {
+                    val selected = serverGuids.removeAt(selectedIndex)
+                    serverGuids.add(0, selected)
+                }
+            }
+            val servers = buildServersCache(serverGuids)
             currentCoroutineContext().ensureActive()
             cacheMutex.withLock { groupDataCache[groupId] = servers }
             servers
@@ -898,6 +907,20 @@ class MainViewModel(
     fun updateSelectedGuid(guid: String) {
         setSelectServer(guid)
         _uiState.update { it.copy(selectedGuid = guid) }
+
+        val profile = decodeServerConfig(guid) ?: return
+        val profileGroupId = profile.subscriptionId
+        val orderChanged = MmkvManager.moveServerToFirst(profileGroupId, guid)
+        val visibleGroupId = uiState.value.selectedGroupId
+        if (orderChanged || visibleGroupId.isBlank()) {
+            viewModelScope.launch(ioDispatcher) {
+                cacheMutex.withLock {
+                    groupDataCache.remove(profileGroupId)
+                    groupDataCache.remove("")
+                }
+                updateGroupUi(visibleGroupId, loadGroup(visibleGroupId, forceRefresh = true))
+            }
+        }
     }
 
     fun refreshSelectedGuid() {

@@ -620,6 +620,15 @@ object AristaVpnConfigManager {
             .sortedBy { it.second }
             .map { it.first }
             .toMutableList()
+
+        // Keep the selected profile first while preserving delay order for every other profile.
+        MmkvManager.getSelectServer()?.let { selectedGuid ->
+            val selectedIndex = sorted.indexOf(selectedGuid)
+            if (selectedIndex > 0) {
+                sorted.removeAt(selectedIndex)
+                sorted.add(0, selectedGuid)
+            }
+        }
         MmkvManager.encodeServerList(sorted, subId)
     }
 
