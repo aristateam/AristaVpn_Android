@@ -204,7 +204,7 @@ object SubscriptionUpdater {
     private const val SELECTED_CYCLE_INTERVAL_MINUTES = 15L
 
     fun isSelectedCycleEnabled(): Boolean =
-        MmkvManager.decodeSettingsBool(KEY_SELECTED_CYCLE_ENABLED, false)
+        MmkvManager.decodeSettingsBool(KEY_SELECTED_CYCLE_ENABLED, true)
 
     /**
      * Permanently disables the experimental periodic selected-subscription cycle.
