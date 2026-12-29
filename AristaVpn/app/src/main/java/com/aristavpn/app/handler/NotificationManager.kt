@@ -121,9 +121,17 @@ object NotificationManager {
      * to enter foreground state promptly, even when the core is already running.
      */
     fun ensureForeground() {
-        val service = getService() ?: return
-        val notification = mBuilder?.build()
-        if (notification == null) showNotification(null) else service.startForeground(NOTIFICATION_ID, notification)
+        refreshSelectedServerNotification()
+    }
+
+    /**
+     * Refreshes the foreground notification title from the profile currently selected in MMKV.
+     * This keeps the notification synchronized after subscription sorting changes the selection
+     * and when the foreground service is started again.
+     */
+    fun refreshSelectedServerNotification() {
+        val selectedProfile = MmkvManager.getSelectServer()?.let(MmkvManager::decodeServerConfig)
+        showNotification(selectedProfile)
     }
 
     /**
