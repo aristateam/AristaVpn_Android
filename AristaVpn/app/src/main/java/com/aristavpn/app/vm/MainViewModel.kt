@@ -29,6 +29,7 @@ import com.aristavpn.app.extension.delay
 import com.aristavpn.app.extension.isComplexType
 import com.aristavpn.app.extension.matchesPattern
 import com.aristavpn.app.extension.serializable
+import com.aristavpn.app.service.AllProfilesPingService
 import com.aristavpn.app.handler.AristaVpnConfigManager
 import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.SettingsManager
@@ -256,6 +257,10 @@ class MainViewModel(
             }
 
             is MainServiceEvent.MeasureConfigSuccess -> {
+                if (event.requestId == AllProfilesPingService.REQUEST_ID) {
+                    applyScheduledTestResult(event.result)
+                    return
+                }
                 val request = testRequests.bulk?.takeIf { it.id == event.requestId } ?: return
                 queueTestResult(event.result, request)
             }
@@ -286,6 +291,52 @@ class MainViewModel(
             MainServiceEvent.SubUpdateFinish -> {
                 setupGroupTab(forceRefresh = true)
                 refreshSelectedGuid()
+            }
+        }
+    }
+
+    private fun applyScheduledTestResult(result: RealPingResult) {
+        viewModelScope.launch {
+            val affectedGroups = cacheMutex.withLock {
+                val affected = mutableListOf<String>()
+                groupDataCache.forEach { (groupId, servers) ->
+                    if (servers.any { it.guid == result.guid }) {
+                        groupDataCache[groupId] = servers.map { server ->
+                            if (server.guid == result.guid) {
+                                server.copy(testDelayMillis = result.delayMillis)
+                            } else {
+                                server
+                            }
+                        }
+                        affected += groupId
+                    }
+                }
+                affected
+            }
+
+            affectedGroups.forEach { groupId ->
+                mutableServerGroupState(groupId).update { current ->
+                    if (current.servers.none { it.guid == result.guid }) {
+                        current
+                    } else {
+                        current.copy(
+                            servers = current.servers.map { server ->
+                                if (server.guid == result.guid) {
+                                    server.copy(testDelayMillis = result.delayMillis)
+                                } else {
+                                    server
+                                }
+                            },
+                            rows = current.rows.map { row ->
+                                if (row.guid == result.guid) {
+                                    row.copy(testDelayMillis = result.delayMillis)
+                                } else {
+                                    row
+                                }
+                            }
+                        )
+                    }
+                }
             }
         }
     }
