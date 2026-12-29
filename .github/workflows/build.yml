@@ -152,7 +152,7 @@ jobs:
   sign-and-release:
     needs: build
     runs-on: ubuntu-26.04
-    if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v1.0.1]')) || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+    if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v1.0.2]')) || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
     permissions:
       contents: write
 
@@ -172,11 +172,11 @@ jobs:
         uses: svenstaro/upload-release-action@v2
         with:
           file: release-files/*.apk
-          tag: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && inputs.release_tag || 'v1.0.1' }}
+          tag: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && inputs.release_tag || 'v1.0.2' }}
           file_glob: true
-          release_name: AristaVpn 1.0.1
+          release_name: AristaVpn 1.0.2
           body: |
-            AristaVpn 1.0.1 release.
+            AristaVpn 1.0.2 official release.
 
             Android VPN client for AristaPanel subscriptions, powered by Xray.
           prerelease: false
