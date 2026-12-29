@@ -63,7 +63,15 @@ object NotificationManager {
      */
     fun showNotification(currentConfig: ProfileItem?) {
         val service = getService() ?: return
+        showNotification(currentConfig, service)
+    }
 
+    /**
+     * Shows or refreshes the foreground notification using an explicitly supplied daemon service.
+     * This overload is used for cross-process subscription updates so it does not need to resolve
+     * the daemon service again through its SoftReference.
+     */
+    fun showNotification(currentConfig: ProfileItem?, service: Service) {
         // Reset last query time to avoid querying stats too soon after showing the notification
         lastQueryTime = System.currentTimeMillis()
 
@@ -132,6 +140,20 @@ object NotificationManager {
     fun refreshSelectedServerNotification() {
         val selectedProfile = MmkvManager.getSelectServer()?.let(MmkvManager::decodeServerConfig)
         showNotification(selectedProfile)
+    }
+
+    /**
+     * Refreshes the selected profile notification in the daemon process using the service
+     * instance already held by its broadcast receiver.
+     */
+    fun refreshSelectedServerNotification(selectedGuid: String, service: Service) {
+        val selectedProfile = MmkvManager.decodeServerConfig(selectedGuid)
+        if (selectedProfile == null) {
+            LogUtil.w(AppConfig.TAG, "Notification refresh skipped: selected profile not found guid=$selectedGuid")
+            return
+        }
+        showNotification(selectedProfile, service)
+        LogUtil.i(AppConfig.TAG, "Foreground notification refreshed for selected node guid=$selectedGuid")
     }
 
     /**

@@ -15,7 +15,6 @@ import com.aristavpn.app.extension.serializable
 import com.aristavpn.app.handler.AristaVpnConfigManager
 import com.aristavpn.app.handler.AppLocaleManager
 import com.aristavpn.app.handler.MmkvManager
-import com.aristavpn.app.handler.NotificationManager
 import com.aristavpn.app.handler.SubscriptionUpdater
 import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.helper.NotificationHelper
@@ -263,7 +262,7 @@ class SubscriptionUpdateService : Service() {
             return null
         }
         MmkvManager.setSelectServer(firstGuid)
-        NotificationManager.refreshSelectedServerNotification()
+        MessageHelper.sendMsg2Service(this, AppConfig.MSG_REFRESH_NOTIFICATION, firstGuid)
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: selected first GUID in final sorted subscription subId=$subId nodeGuid=$firstGuid")
         return firstGuid
     }
