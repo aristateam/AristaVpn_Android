@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
+import com.aristavpn.app.service.AllProfilesPingScheduler
 import com.aristavpn.app.AppConfig
 import com.aristavpn.app.R
 import com.aristavpn.app.core.LauncherManager
@@ -101,6 +102,7 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AllProfilesPingScheduler.schedule(this)
         mainViewModel.onAction(MainAction.Initialize)
 
         checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
