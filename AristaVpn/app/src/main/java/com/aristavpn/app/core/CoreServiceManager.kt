@@ -517,6 +517,18 @@ object CoreServiceManager {
                     }
                 }
 
+                AppConfig.MSG_REFRESH_NOTIFICATION -> {
+                    val selectedGuid = intent.getStringExtra("content").orEmpty()
+                    if (selectedGuid.isBlank()) {
+                        LogUtil.w(AppConfig.TAG, "StartCore-Manager: Notification refresh skipped because selected GUID is empty")
+                    } else {
+                        NotificationManager.refreshSelectedServerNotification(
+                            selectedGuid,
+                            serviceControl.getService()
+                        )
+                    }
+                }
+
                 AppConfig.MSG_MEASURE_DELAY -> {
                     if (isOrderedBroadcast) resultCode = Activity.RESULT_OK
                     measureV2rayDelay(intent.getStringExtra("content").orEmpty())
