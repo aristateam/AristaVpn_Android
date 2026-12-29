@@ -18,16 +18,16 @@ internal object AristaPanelSubscriptions {
     )
 
     private val catalog = listOf(
-        SeedSubscription("aristapanel_telegram_vless", "Telegram VLESS", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/telegram/vless.txt"),
-        SeedSubscription("aristapanel_telegram_vmess", "Telegram VMess", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/telegram/vmess.txt"),
-        SeedSubscription("aristapanel_telegram_ss", "Telegram Shadowsocks", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/telegram/ss.txt"),
-        SeedSubscription("aristapanel_telegram_trojan", "Telegram Trojan", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/telegram/trojan.txt"),
-        SeedSubscription("aristapanel_telegram_hysteria2", "Telegram Hysteria2", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/telegram/hysteria2.txt"),
-        SeedSubscription("aristapanel_github_vless", "GitHub VLESS", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/github/vless.txt"),
-        SeedSubscription("aristapanel_github_vmess", "GitHub VMess", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/github/vmess.txt"),
-        SeedSubscription("aristapanel_github_ss", "GitHub Shadowsocks", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/github/ss.txt"),
-        SeedSubscription("aristapanel_github_trojan", "GitHub Trojan", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/github/trojan.txt"),
-        SeedSubscription("aristapanel_github_hysteria2", "GitHub Hysteria2", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/configs.txt/github/hysteria2.txt"),
+        SeedSubscription("aristapanel_telegram_vless", "Telegram VLESS", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/Security.txt/telegram/vless.txt"),
+        SeedSubscription("aristapanel_telegram_vmess", "Telegram VMess", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/Security.txt/telegram/vmess.txt"),
+        SeedSubscription("aristapanel_telegram_ss", "Telegram Shadowsocks", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/Security.txt/telegram/ss.txt"),
+        SeedSubscription("aristapanel_telegram_trojan", "Telegram Trojan", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/Security.txt/telegram/trojan.txt"),
+        SeedSubscription("aristapanel_telegram_hysteria2", "Telegram Hysteria2", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/Security.txt/telegram/hysteria2.txt"),
+        SeedSubscription("aristapanel_github_vless", "GitHub VLESS", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/Security.txt/github/vless.txt"),
+        SeedSubscription("aristapanel_github_vmess", "GitHub VMess", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/Security.txt/github/vmess.txt"),
+        SeedSubscription("aristapanel_github_ss", "GitHub Shadowsocks", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/Security.txt/github/ss.txt"),
+        SeedSubscription("aristapanel_github_trojan", "GitHub Trojan", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/Security.txt/github/trojan.txt"),
+        SeedSubscription("aristapanel_github_hysteria2", "GitHub Hysteria2", "https://github.com/aristateam/AristaPanel/raw/refs/heads/main/Security.txt/github/hysteria2.txt"),
     )
 
     private val removedPortSubscriptionIds = buildList {
