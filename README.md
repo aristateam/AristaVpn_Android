@@ -5,7 +5,7 @@
 <h1 align="center">AristaVpn</h1>
 
 <p align="center">
-  An Android VPN client for the AristaPanel project.
+  An Android VPN client for Arista Team.
 </p>
 
 <p align="center">
