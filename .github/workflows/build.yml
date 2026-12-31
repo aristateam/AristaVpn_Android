@@ -6,6 +6,7 @@ on:
       - main
       - fix/independent-best-node-selection
       - fix-auto-subscription-notification-refresh
+      - feature/sni-bypass-auto
   pull_request:
     branches:
       - main
@@ -123,7 +124,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload armeabi-v7a APK
-        if: success() && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != ''))
+        if: success() && github.ref != 'refs/heads/feature/sni-bypass-auto' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != ''))
         uses: actions/upload-artifact@v7
         with:
           name: armeabi-v7a
@@ -131,7 +132,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload x86 APK
-        if: success() && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != ''))
+        if: success() && github.ref != 'refs/heads/feature/sni-bypass-auto' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != ''))
         uses: actions/upload-artifact@v7
         with:
           name: x86
@@ -139,7 +140,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload x86_64 APK
-        if: success() && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != ''))
+        if: success() && github.ref != 'refs/heads/feature/sni-bypass-auto' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != ''))
         uses: actions/upload-artifact@v7
         with:
           name: x86_64
@@ -147,7 +148,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload universal APK
-        if: success() && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != ''))
+        if: success() && github.ref != 'refs/heads/feature/sni-bypass-auto' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != ''))
         uses: actions/upload-artifact@v7
         with:
           name: universal-apk
