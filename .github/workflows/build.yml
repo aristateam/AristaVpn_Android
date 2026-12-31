@@ -6,6 +6,9 @@ on:
       - main
       - fix/independent-best-node-selection
       - fix-auto-subscription-notification-refresh
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       release_tag:
