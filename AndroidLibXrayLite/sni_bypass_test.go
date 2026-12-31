@@ -154,6 +154,39 @@ func TestSniBypassHandlesClientHelloSplitAcrossTlsRecords(t *testing.T) {
 	}
 }
 
+func TestSniBypassShardsFourHandshakeBytesAfterSniAcrossRecordBoundary(t *testing.T) {
+	hello := testClientHello("example.com")
+	handshake := hello[5:]
+	_, sniEnd, state := clientHelloSniRange(handshake)
+	if state != clientHelloFound {
+		t.Fatal("test ClientHello did not contain a valid SNI")
+	}
+
+	firstRecord := testTLSRecord(handshake[:sniEnd])
+	secondRecord := testTLSRecord(handshake[sniEnd:])
+	records := append(firstRecord, secondRecord...)
+	cut, state := locateClientHelloSni(records)
+	if state != clientHelloFound {
+		t.Fatal("multi-record ClientHello was not recognized")
+	}
+
+	expectedCut := len(firstRecord) + 5 + 4
+	if cut != expectedCut {
+		t.Fatalf("shard cutoff = %d, want %d (four handshake bytes after the next TLS record header)", cut, expectedCut)
+	}
+
+	underlying := &recordingConn{}
+	if err := writeClientHelloShards(underlying, records, cut); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(underlying.buffer.Bytes(), records) {
+		t.Fatal("multi-record ClientHello bytes differ from original")
+	}
+	if len(underlying.writes) < 3 {
+		t.Fatalf("expected several small writes, got %d", len(underlying.writes))
+	}
+}
+
 func TestSniBypassBuffersClientHelloAcrossTlsRecordWrites(t *testing.T) {
 	hello := testClientHello("example.com")
 	handshake := hello[5:]

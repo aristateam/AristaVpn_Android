@@ -21,7 +21,8 @@ object SniBypassConfig {
         outbounds.forEach { element ->
             val outbound = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
             val tag = outbound.stringValue("tag")?.takeIf { it.isNotBlank() } ?: return@forEach
-            if (tag != primaryTag && !tag.startsWith("$primaryTag-$primaryTag-")) return@forEach
+            val primaryMemberTagPattern = Regex("^${Regex.escape(primaryTag)}-${Regex.escape(primaryTag)}-[1-9][0-9]*-.*$")
+            if (tag != primaryTag && !primaryMemberTagPattern.matches(tag)) return@forEach
             val protocol = outbound.stringValue("protocol")?.lowercase() ?: return@forEach
             if (protocol !in supportedProtocols) return@forEach
             val settings = outbound.get("settings")?.takeIf { it.isJsonObject }?.asJsonObject

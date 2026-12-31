@@ -225,9 +225,9 @@ func locateClientHelloSni(data []byte) (int, clientHelloState) {
 				return 0, clientHelloSkip
 			}
 
-			cut := rawOffsets[sniEnd-1] + 1 + 4
-			if cut > len(data) {
-				cut = len(data)
+			cut := len(data)
+			if paddingEnd := sniEnd + 4; paddingEnd <= len(rawOffsets) {
+				cut = rawOffsets[paddingEnd-1] + 1
 			}
 			return cut, clientHelloFound
 		}

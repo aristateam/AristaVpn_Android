@@ -30,6 +30,16 @@ class SniBypassConfigTest {
                   }
                 },
                 {
+                  "tag": "proxy-proxy-unrelated",
+                  "protocol": "vless",
+                  "settings": {"vnext": [{"address": "unrelated.example.com", "users": [{}]}]},
+                  "streamSettings": {
+                    "network": "tcp",
+                    "security": "tls",
+                    "tlsSettings": {"serverName": "unrelated.example.com"}
+                  }
+                },
+                {
                   "tag": "proxy-routing-1",
                   "protocol": "trojan",
                   "settings": {"servers": [{"address": "routing.example.com"}]},
