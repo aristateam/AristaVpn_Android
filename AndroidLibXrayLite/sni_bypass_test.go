@@ -445,3 +445,82 @@ func testTLSRecord(payload []byte) []byte {
 	record := []byte{22, 3, 1, byte(len(payload) >> 8), byte(len(payload))}
 	return append(record, payload...)
 }
+
+
+func TestSniBypassSystemDialerUsesXrayOutboundTag(t *testing.T) {
+	underlying := &recordingConn{}
+	base := &recordingSystemDialer{conn: underlying}
+	dialer := &sniBypassSystemDialer{base: base}
+
+	ConfigureSniBypass(true, `["sni-eligible"]`)
+	defer ConfigureSniBypass(false, "[]")
+
+	ctx := session.ContextWithOutbounds(context.Background(), []*session.Outbound{
+		{Tag: "sni-eligible"},
+	})
+	destination := corenet.TCPDestination(corenet.DomainAddress("example.com"), 443)
+
+	conn, err := dialer.Dial(ctx, corenet.IPAddress(net.IPv4zero), destination, nil)
+	if err != nil {
+		t.Fatalf("SystemDialer.Dial() error = %v", err)
+	}
+	if _, ok := conn.(*sniBypassConn); !ok {
+		t.Fatalf("eligible Xray outbound returned %T, want *sniBypassConn", conn)
+	}
+
+	hello := testClientHello("example.com")
+	written, err := conn.Write(hello)
+	if err != nil || written != len(hello) {
+		t.Fatalf("Write() = (%d, %v), want (%d, nil)", written, err, len(hello))
+	}
+	if !bytes.Equal(underlying.buffer.Bytes(), hello) {
+		t.Fatal("SystemDialer SNI path changed ClientHello bytes")
+	}
+	if len(underlying.writes) < 3 {
+		t.Fatalf("eligible Xray outbound did not shard ClientHello: got %d writes", len(underlying.writes))
+	}
+}
+
+func TestSniBypassSystemDialerLeavesIneligibleOutboundAndUdpUnchanged(t *testing.T) {
+	ConfigureSniBypass(true, `["sni-eligible"]`)
+	defer ConfigureSniBypass(false, "[]")
+
+	tests := []struct {
+		name        string
+		tag         string
+		network     corenet.Network
+	}{
+		{name: "ineligible outbound", tag: "ordinary-proxy", network: corenet.Network_TCP},
+		{name: "UDP outbound", tag: "sni-eligible", network: corenet.Network_UDP},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			underlying := &recordingConn{}
+			dialer := &sniBypassSystemDialer{base: &recordingSystemDialer{conn: underlying}}
+			ctx := session.ContextWithOutbounds(context.Background(), []*session.Outbound{
+				{Tag: test.tag},
+			})
+			destination := corenet.Destination{
+				Network: test.network,
+				Address: corenet.DomainAddress("example.com"),
+				Port:    443,
+			}
+
+			conn, err := dialer.Dial(ctx, corenet.IPAddress(net.IPv4zero), destination, nil)
+			if err != nil {
+				t.Fatalf("SystemDialer.Dial() error = %v", err)
+			}
+			if conn != underlying {
+				t.Fatalf("ineligible path returned %T, want original connection", conn)
+			}
+
+			payload := testClientHello("example.com")
+			if _, err := conn.Write(payload); err != nil {
+				t.Fatalf("Write() error = %v", err)
+			}
+			if len(underlying.writes) != 1 || !bytes.Equal(underlying.writes[0], payload) {
+				t.Fatalf("non-SNI path did not pass payload through unchanged: writes=%d", len(underlying.writes))
+			}
+		})
+	}
+}
