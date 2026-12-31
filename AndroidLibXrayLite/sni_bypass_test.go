@@ -448,12 +448,13 @@ func testTLSRecord(payload []byte) []byte {
 
 
 func TestSniBypassSystemDialerUsesXrayOutboundTag(t *testing.T) {
+	controller := &CoreController{}
 	underlying := &recordingConn{}
 	base := &recordingSystemDialer{conn: underlying}
 	dialer := &sniBypassSystemDialer{base: base}
 
-	ConfigureSniBypass(true, `["sni-eligible"]`)
-	defer ConfigureSniBypass(false, "[]")
+	controller.ConfigureSniBypass(true, `["sni-eligible"]`)
+	defer controller.ConfigureSniBypass(false, "[]")
 
 	ctx := session.ContextWithOutbounds(context.Background(), []*session.Outbound{
 		{Tag: "sni-eligible"},
@@ -482,8 +483,9 @@ func TestSniBypassSystemDialerUsesXrayOutboundTag(t *testing.T) {
 }
 
 func TestSniBypassSystemDialerLeavesIneligibleOutboundAndUdpUnchanged(t *testing.T) {
-	ConfigureSniBypass(true, `["sni-eligible"]`)
-	defer ConfigureSniBypass(false, "[]")
+	controller := &CoreController{}
+	controller.ConfigureSniBypass(true, `["sni-eligible"]`)
+	defer controller.ConfigureSniBypass(false, "[]")
 
 	tests := []struct {
 		name        string
@@ -527,6 +529,7 @@ func TestSniBypassSystemDialerLeavesIneligibleOutboundAndUdpUnchanged(t *testing
 
 
 func TestXrayDialSystemUsesSniBypassForEligibleOutboundOnLocalTcpListener(t *testing.T) {
+	controller := &CoreController{}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("net.Listen() error = %v", err)
@@ -549,8 +552,8 @@ func TestXrayDialSystemUsesSniBypassForEligibleOutboundOnLocalTcpListener(t *tes
 		accepted <- acceptResult{payload: payload, err: readErr}
 	}()
 
-	ConfigureSniBypass(true, `["sni-eligible"]`)
-	defer ConfigureSniBypass(false, "[]")
+	controller.ConfigureSniBypass(true, `["sni-eligible"]`)
+	defer controller.ConfigureSniBypass(false, "[]")
 
 	addr := listener.Addr().(*net.TCPAddr)
 	destination := corenet.TCPDestination(corenet.IPAddress(addr.IP), corenet.Port(addr.Port))
