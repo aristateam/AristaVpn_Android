@@ -61,34 +61,38 @@ object CoreConfigContextBuilder {
         )
     }
 
+    internal fun isSniBypassSelectionSupported(guid: String, selected: ProfileItem): Boolean {
+        if (selected.configType == EConfigType.CUSTOM || selected.configType == EConfigType.PROXYCHAIN) return false
+        if (!selected.browserDialerMode.isNullOrBlank()) return false
+        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_FRAGMENT_ENABLED, false)) return false
+        return selected.configType == EConfigType.POLICYGROUP || !hasProxyChain(ProfileEntry(guid, selected))
+    }
+
     private fun resolveSniBypassOutbound(guid: String, selected: ProfileItem): CoreConfigContext.ResolvedOutbound? {
         if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_SNI_BYPASS_ENABLED, false)) return null
-        if (selected.configType == EConfigType.CUSTOM || selected.configType == EConfigType.PROXYCHAIN) return null
-        if (!selected.browserDialerMode.isNullOrBlank()) return null
+        if (!isSniBypassSelectionSupported(guid, selected)) return null
+        val selectedEntry = ProfileEntry(guid, selected)
 
         val candidateEntries = if (selected.configType == EConfigType.POLICYGROUP) {
-            resolvePolicyGroupEntries(ProfileEntry(guid, selected))
+            resolvePolicyGroupEntries(selectedEntry)
         } else {
-            MmkvManager.decodeAllServerList()
+            val allEntries = MmkvManager.decodeAllServerList()
                 .asSequence()
                 .distinct()
                 .mapNotNull { candidateGuid ->
-                    val profile = MmkvManager.decodeServerConfig(candidateGuid) ?: return@mapNotNull null
-                    if (profile.subscriptionId != selected.subscriptionId || profile.configType.isComplexType()) {
-                        return@mapNotNull null
-                    }
-                    if (!profile.server.isNotNullEmpty()) return@mapNotNull null
-                    if (!Utils.isPureIpAddress(profile.server!!) && !Utils.isValidUrl(profile.server!!)) {
-                        return@mapNotNull null
-                    }
-                    ProfileEntry(candidateGuid, profile)
+                    MmkvManager.decodeServerConfig(candidateGuid)?.let { ProfileEntry(candidateGuid, it) }
                 }
                 .toList()
+            SniBypassEligibility.selectSubscriptionCandidates(guid, selected, allEntries)
+                .filter {
+                    if (!it.profile.server.isNotNullEmpty()) return@filter false
+                    Utils.isPureIpAddress(it.profile.server!!) || Utils.isValidUrl(it.profile.server!!)
+                }
         }
 
         val fragmentEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_FRAGMENT_ENABLED, false)
         val compatibleEntries = candidateEntries.filter {
-            SniBypassEligibility.isCompatible(it.profile, fragmentEnabled)
+            !hasProxyChain(it) && SniBypassEligibility.isCompatible(it.profile, fragmentEnabled)
         }
         if (compatibleEntries.isEmpty()) {
             LogUtil.w(AppConfig.TAG, "SNI Bypass is enabled but the selected subscription has no compatible TLS/TCP profiles")
@@ -264,6 +268,10 @@ object CoreConfigContextBuilder {
      *
      * When no chain is available, return a single-node result.
      */
+    private fun hasProxyChain(entry: ProfileEntry): Boolean =
+        !entry.profile.proxyChainProfileList.isNullOrEmpty() ||
+            resolveProxyChainEntriesFromGroup(entry).size > 1
+
     private fun resolveProxyChainEntriesFromGroup(entry: ProfileEntry): List<ProfileEntry> {
         if (entry.profile.subscriptionId.isEmpty()) {
             return listOf(entry)

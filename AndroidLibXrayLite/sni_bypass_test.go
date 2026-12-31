@@ -2,10 +2,15 @@ package libv2ray
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net"
 	"testing"
 	"time"
+
+	corenet "github.com/xtls/xray-core/common/net"
+	"github.com/xtls/xray-core/common/session"
+	"github.com/xtls/xray-core/transport/internet"
 )
 
 type recordingConn struct {
@@ -26,23 +31,76 @@ func (c *recordingConn) SetDeadline(time.Time) error { return nil }
 func (c *recordingConn) SetReadDeadline(time.Time) error { return nil }
 func (c *recordingConn) SetWriteDeadline(time.Time) error { return nil }
 
-func TestSniBypassSplitsClientHelloWithoutChangingBytes(t *testing.T) {
-	hello := testClientHello("example.com")
-	underlying := &recordingConn{}
-	conn := &sniBypassConn{Conn: underlying}
+type recordingSystemDialer struct {
+	conn corenet.Conn
+}
 
-	written, err := conn.Write(hello)
-	if err != nil {
-		t.Fatalf("Write returned error: %v", err)
+func (d *recordingSystemDialer) Dial(context.Context, corenet.Address, corenet.Destination, *internet.SocketConfig) (corenet.Conn, error) {
+	return d.conn, nil
+}
+
+func (d *recordingSystemDialer) DestIpAddress() corenet.IP { return nil }
+
+func TestSniBypassSplitsClientHelloIntoSmallWritesWithoutChangingBytes(t *testing.T) {
+	hello := testClientHello("example.com")
+	cut, state := locateClientHelloSni(hello)
+	if state != clientHelloFound {
+		t.Fatal("test ClientHello did not contain a valid SNI")
 	}
-	if written != len(hello) {
-		t.Fatalf("Write returned %d, want %d", written, len(hello))
+
+	sniStart := bytes.Index(hello, []byte("example.com"))
+	if sniStart < 0 || cut != sniStart+len("example.com")+4 {
+		t.Fatalf("shard cutoff = %d, want SNI end plus four bytes", cut)
+	}
+
+	segments := planSniShardSegments(hello, cut)
+	if len(segments) < 3 {
+		t.Fatalf("expected several small segments, got %d", len(segments))
+	}
+	var prefixBytes int
+	var plannedDelay time.Duration
+	for index, segment := range segments {
+		plannedDelay += segment.delay
+		if prefixBytes < cut {
+			if len(segment.data) == 0 || len(segment.data) > 8 {
+				t.Fatalf("prefix segment %d has invalid size %d", index, len(segment.data))
+			}
+			if prefixBytes+len(segment.data) < cut && len(segment.data) < 3 {
+				t.Fatalf("non-final prefix segment %d is smaller than 3 bytes", index)
+			}
+			prefixBytes += len(segment.data)
+		} else if !bytes.Equal(segment.data, hello[cut:]) {
+			t.Fatal("bytes after the SNI padding were not kept as one unchanged tail")
+		}
+	}
+	if prefixBytes != cut {
+		t.Fatalf("sharded prefix length = %d, want %d", prefixBytes, cut)
+	}
+	if plannedDelay > 100*time.Millisecond {
+		t.Fatalf("planned pacing delay %s exceeds 100 ms", plannedDelay)
+	}
+
+	underlying := &recordingConn{}
+	if err := writeClientHelloShards(underlying, hello, cut); err != nil {
+		t.Fatal(err)
 	}
 	if !bytes.Equal(underlying.buffer.Bytes(), hello) {
-		t.Fatal("sharded ClientHello bytes differ from original")
+		t.Fatal("sharded ClientHello bytes differ from the original")
 	}
-	if len(underlying.writes) < 2 {
-		t.Fatalf("expected multiple TCP writes, got %d", len(underlying.writes))
+	if len(underlying.writes) < 3 {
+		t.Fatalf("expected multiple small writes, got %d", len(underlying.writes))
+	}
+	var writtenPrefix int
+	for index, write := range underlying.writes {
+		if writtenPrefix < cut {
+			if len(write) == 0 || len(write) > 8 {
+				t.Fatalf("actual prefix write %d has invalid size %d", index, len(write))
+			}
+			writtenPrefix += len(write)
+		}
+	}
+	if writtenPrefix != cut {
+		t.Fatalf("actual sharded prefix length = %d, want %d", writtenPrefix, cut)
 	}
 }
 
@@ -67,19 +125,15 @@ func TestSniBypassBuffersIncompleteClientHello(t *testing.T) {
 	if !bytes.Equal(underlying.buffer.Bytes(), hello) {
 		t.Fatal("buffered ClientHello bytes differ from original")
 	}
-	if len(underlying.writes) < 2 {
-		t.Fatalf("expected sharded writes, got %d", len(underlying.writes))
+	if len(underlying.writes) < 3 {
+		t.Fatalf("expected small sharded writes, got %d", len(underlying.writes))
 	}
 }
 
 func TestSniBypassHandlesClientHelloSplitAcrossTlsRecords(t *testing.T) {
 	hello := testClientHello("example.com")
-	firstBoundary, _, state := locateClientHelloSni(hello)
-	if state != clientHelloFound {
-		t.Fatal("test ClientHello did not contain a valid SNI")
-	}
 	handshake := hello[5:]
-	split := firstBoundary - 5
+	split := len(handshake) / 2
 	records := append(testTLSRecord(handshake[:split]), testTLSRecord(handshake[split:])...)
 	underlying := &recordingConn{}
 	conn := &sniBypassConn{Conn: underlying}
@@ -91,19 +145,15 @@ func TestSniBypassHandlesClientHelloSplitAcrossTlsRecords(t *testing.T) {
 	if !bytes.Equal(underlying.buffer.Bytes(), records) {
 		t.Fatal("multi-record ClientHello bytes differ from original")
 	}
-	if len(underlying.writes) < 2 {
-		t.Fatalf("expected sharded writes, got %d", len(underlying.writes))
+	if len(underlying.writes) < 3 {
+		t.Fatalf("expected small sharded writes, got %d", len(underlying.writes))
 	}
 }
 
 func TestSniBypassBuffersClientHelloAcrossTlsRecordWrites(t *testing.T) {
 	hello := testClientHello("example.com")
-	firstBoundary, _, state := locateClientHelloSni(hello)
-	if state != clientHelloFound {
-		t.Fatal("test ClientHello did not contain a valid SNI")
-	}
 	handshake := hello[5:]
-	split := firstBoundary - 5
+	split := len(handshake) / 2
 	firstRecord := testTLSRecord(handshake[:split])
 	secondRecord := testTLSRecord(handshake[split:])
 	underlying := &recordingConn{}
@@ -122,8 +172,8 @@ func TestSniBypassBuffersClientHelloAcrossTlsRecordWrites(t *testing.T) {
 	if !bytes.Equal(underlying.buffer.Bytes(), append(firstRecord, secondRecord...)) {
 		t.Fatal("buffered multi-record ClientHello bytes differ from original")
 	}
-	if len(underlying.writes) < 2 {
-		t.Fatalf("expected sharded writes, got %d", len(underlying.writes))
+	if len(underlying.writes) < 3 {
+		t.Fatalf("expected small sharded writes, got %d", len(underlying.writes))
 	}
 }
 
@@ -161,6 +211,23 @@ func TestSniBypassPassesClientHelloWithoutSniUnchanged(t *testing.T) {
 	}
 }
 
+func TestSniBypassPassesClientHelloWithEchUnchanged(t *testing.T) {
+	hello := testClientHelloWithEch("example.com")
+	underlying := &recordingConn{}
+	conn := &sniBypassConn{Conn: underlying}
+
+	written, err := conn.Write(hello)
+	if err != nil || written != len(hello) {
+		t.Fatalf("Write = (%d, %v)", written, err)
+	}
+	if !bytes.Equal(underlying.buffer.Bytes(), hello) {
+		t.Fatal("ECH ClientHello must pass through unchanged")
+	}
+	if len(underlying.writes) != 1 {
+		t.Fatalf("expected one unmodified ECH write, got %d", len(underlying.writes))
+	}
+}
+
 func TestSniBypassFlushesPendingBytesOnClose(t *testing.T) {
 	underlying := &recordingConn{}
 	conn := &sniBypassConn{Conn: underlying}
@@ -177,6 +244,45 @@ func TestSniBypassFlushesPendingBytesOnClose(t *testing.T) {
 	}
 	if !underlying.closed {
 		t.Fatal("underlying connection was not closed")
+	}
+}
+
+func TestSniBypassWrapsOnlyConfiguredTcpOutbound(t *testing.T) {
+	activeSniBypass.Store(&sniBypassConfiguration{
+		enabled: true,
+		tags:    map[string]struct{}{"proxy-proxy-1-node": {}},
+	})
+	defer activeSniBypass.Store(nil)
+
+	destination := corenet.TCPDestination(corenet.DomainAddress("example.com"), corenet.Port(443))
+	base := &recordingSystemDialer{conn: &recordingConn{}}
+	dialer := &sniBypassSystemDialer{base: base}
+
+	unrelated := session.ContextWithOutbounds(context.Background(), []*session.Outbound{{Tag: "proxy-routing-1"}})
+	conn, err := dialer.Dial(unrelated, nil, destination, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := conn.(*sniBypassConn); ok {
+		t.Fatal("unrelated routing outbound was wrapped")
+	}
+
+	primary := session.ContextWithOutbounds(context.Background(), []*session.Outbound{{Tag: "proxy-proxy-1-node"}})
+	conn, err = dialer.Dial(primary, nil, destination, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := conn.(*sniBypassConn); !ok {
+		t.Fatal("configured primary outbound was not wrapped")
+	}
+
+	udp := corenet.UDPDestination(corenet.DomainAddress("example.com"), corenet.Port(443))
+	conn, err = dialer.Dial(primary, nil, udp, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := conn.(*sniBypassConn); ok {
+		t.Fatal("UDP connection was wrapped")
 	}
 }
 
@@ -209,6 +315,25 @@ func testClientHello(serverName string) []byte {
 	}
 	handshake = append(handshake, body...)
 	return testTLSRecord(handshake)
+}
+
+func testClientHelloWithEch(serverName string) []byte {
+	hello := testClientHello(serverName)
+	handshake := append([]byte(nil), hello[5:]...)
+	extensionLengthOffset := 4 + 41
+	extensionLength := int(handshake[extensionLengthOffset])<<8 | int(handshake[extensionLengthOffset+1])
+	echExtension := []byte{0xfe, 0x0d, 0, 1, 0}
+	insertAt := extensionLengthOffset + 2 + extensionLength
+	updated := append([]byte(nil), handshake[:insertAt]...)
+	updated = append(updated, echExtension...)
+	newExtensionsLength := extensionLength + len(echExtension)
+	updated[extensionLengthOffset] = byte(newExtensionsLength >> 8)
+	updated[extensionLengthOffset+1] = byte(newExtensionsLength)
+	newHandshakeLength := len(updated) - 4
+	updated[1] = byte(newHandshakeLength >> 16)
+	updated[2] = byte(newHandshakeLength >> 8)
+	updated[3] = byte(newHandshakeLength)
+	return testTLSRecord(updated)
 }
 
 func testTLSRecord(payload []byte) []byte {

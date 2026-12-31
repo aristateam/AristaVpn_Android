@@ -3,13 +3,10 @@ package libv2ray
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
-	"log"
 	"math/rand"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	corenet "github.com/xtls/xray-core/common/net"
@@ -19,31 +16,12 @@ import (
 
 const maxSniClientHelloSize = 65536
 
-type SocketProtector interface {
-	ProtectSocket(fd int32) bool
-}
-
-type socketProtectorReference struct {
-	protector SocketProtector
-}
-
 type sniBypassConfiguration struct {
 	enabled bool
 	tags    map[string]struct{}
 }
 
-var (
-	activeSocketProtector atomic.Pointer[socketProtectorReference]
-	activeSniBypass       atomic.Pointer[sniBypassConfiguration]
-)
-
-func (x *CoreController) RegisterSocketProtector(protector SocketProtector) {
-	if protector == nil {
-		activeSocketProtector.Store(nil)
-		return
-	}
-	activeSocketProtector.Store(&socketProtectorReference{protector: protector})
-}
+var activeSniBypass atomic.Pointer[sniBypassConfiguration]
 
 func (x *CoreController) ConfigureSniBypass(enabled bool, tagsJSON string) {
 	var tags []string
@@ -65,33 +43,9 @@ func (x *CoreController) ConfigureSniBypass(enabled bool, tagsJSON string) {
 }
 
 func init() {
-	if err := internet.RegisterDialerController(protectSniBypassSocket); err != nil {
-		log.Printf("SNI Bypass socket controller registration failed: %v", err)
-	}
 	internet.UseAlternativeSystemDialer(&sniBypassSystemDialer{
 		base: &internet.DefaultSystemDialer{},
 	})
-}
-
-func protectSniBypassSocket(_ string, address string, raw syscall.RawConn) error {
-	configuration := activeSniBypass.Load()
-	if configuration == nil || !configuration.enabled {
-		return nil
-	}
-	reference := activeSocketProtector.Load()
-	if reference == nil || reference.protector == nil {
-		return nil
-	}
-
-	var protectErr error
-	if err := raw.Control(func(fd uintptr) {
-		if !reference.protector.ProtectSocket(int32(fd)) {
-			protectErr = fmt.Errorf("VpnService rejected protected socket to %s", address)
-		}
-	}); err != nil {
-		return err
-	}
-	return protectErr
 }
 
 type sniBypassSystemDialer struct {
@@ -162,7 +116,7 @@ func (c *sniBypassConn) Write(data []byte) (int, error) {
 		return len(data), nil
 	}
 
-	start, end, state := locateClientHelloSni(c.pending)
+	cut, state := locateClientHelloSni(c.pending)
 	switch state {
 	case clientHelloIncomplete:
 		return len(data), nil
@@ -170,7 +124,7 @@ func (c *sniBypassConn) Write(data []byte) (int, error) {
 		c.done = true
 		pending := c.pending
 		c.pending = nil
-		if err := writeClientHelloShards(c.Conn, pending, start, end); err != nil {
+		if err := writeClientHelloShards(c.Conn, pending, cut); err != nil {
 			return 0, err
 		}
 		return len(data), nil
@@ -209,9 +163,9 @@ const (
 	clientHelloFound
 )
 
-func locateClientHelloSni(data []byte) (int, int, clientHelloState) {
+func locateClientHelloSni(data []byte) (int, clientHelloState) {
 	if len(data) == 0 {
-		return 0, 0, clientHelloIncomplete
+		return 0, clientHelloIncomplete
 	}
 
 	handshake := make([]byte, 0, 4096)
@@ -221,19 +175,19 @@ func locateClientHelloSni(data []byte) (int, int, clientHelloState) {
 
 	for offset < len(data) {
 		if len(data)-offset < 5 {
-			return 0, 0, clientHelloIncomplete
+			return 0, clientHelloIncomplete
 		}
 		if data[offset] != 22 || data[offset+1] != 3 || data[offset+2] > 4 {
-			return 0, 0, clientHelloSkip
+			return 0, clientHelloSkip
 		}
 
 		recordLength := int(data[offset+3])<<8 | int(data[offset+4])
 		if recordLength <= 0 || recordLength > maxSniClientHelloSize-5 {
-			return 0, 0, clientHelloSkip
+			return 0, clientHelloSkip
 		}
 		recordEnd := offset + 5 + recordLength
 		if len(data) < recordEnd {
-			return 0, 0, clientHelloIncomplete
+			return 0, clientHelloIncomplete
 		}
 
 		for index := offset + 5; index < recordEnd; index++ {
@@ -244,47 +198,33 @@ func locateClientHelloSni(data []byte) (int, int, clientHelloState) {
 
 		if len(handshake) >= 4 && expectedHandshakeLength < 0 {
 			if handshake[0] != 1 {
-				return 0, 0, clientHelloSkip
+				return 0, clientHelloSkip
 			}
 			bodyLength := int(handshake[1])<<16 | int(handshake[2])<<8 | int(handshake[3])
 			if bodyLength < 34 || bodyLength > maxSniClientHelloSize-4 {
-				return 0, 0, clientHelloSkip
+				return 0, clientHelloSkip
 			}
 			expectedHandshakeLength = bodyLength + 4
 		}
 
 		if expectedHandshakeLength >= 0 && len(handshake) >= expectedHandshakeLength {
-			sniStart, sniEnd, state := clientHelloSniRange(handshake[:expectedHandshakeLength])
+			_, sniEnd, state := clientHelloSniRange(handshake[:expectedHandshakeLength])
 			if state != clientHelloFound {
-				return 0, 0, state
+				return 0, state
 			}
-			if sniStart < 0 || sniEnd <= sniStart || sniEnd > len(rawOffsets) {
-				return 0, 0, clientHelloSkip
-			}
-
-			sniLength := sniEnd - sniStart
-			firstCount := sniLength / 3
-			if firstCount < 1 {
-				firstCount = 1
-			}
-			secondCount := (2 * sniLength) / 3
-			if secondCount <= firstCount {
-				secondCount = firstCount + 1
-			}
-			if secondCount > sniLength {
-				secondCount = sniLength
+			if sniEnd <= 0 || sniEnd > len(rawOffsets) {
+				return 0, clientHelloSkip
 			}
 
-			firstBoundary := rawOffsets[sniStart+firstCount-1] + 1
-			secondBoundary := rawOffsets[sniStart+secondCount-1] + 1
-			if sniLength == 1 {
-				firstBoundary = rawOffsets[sniStart]
+			cut := rawOffsets[sniEnd-1] + 1 + 4
+			if cut > len(data) {
+				cut = len(data)
 			}
-			return firstBoundary, secondBoundary, clientHelloFound
+			return cut, clientHelloFound
 		}
 	}
 
-	return 0, 0, clientHelloIncomplete
+	return 0, clientHelloIncomplete
 }
 
 func clientHelloSniRange(handshake []byte) (int, int, clientHelloState) {
@@ -338,6 +278,7 @@ func clientHelloSniRange(handshake []byte) (int, int, clientHelloState) {
 		return 0, 0, clientHelloSkip
 	}
 	extensionsEnd := offset + extensionsLength
+	sniStart, sniEnd := -1, -1
 
 	for offset < extensionsEnd {
 		if extensionsEnd-offset < 4 {
@@ -347,6 +288,9 @@ func clientHelloSniRange(handshake []byte) (int, int, clientHelloState) {
 		extensionLength := int(body[offset+2])<<8 | int(body[offset+3])
 		offset += 4
 		if extensionLength > extensionsEnd-offset {
+			return 0, 0, clientHelloSkip
+		}
+		if extensionType == 0xfe0d {
 			return 0, 0, clientHelloSkip
 		}
 
@@ -371,19 +315,21 @@ func clientHelloSniRange(handshake []byte) (int, int, clientHelloState) {
 					return 0, 0, clientHelloSkip
 				}
 				if nameType == 0 {
-					name := body[cursor : cursor+nameLength]
-					if !validSni(name) {
+					if sniStart >= 0 || !validSni(body[cursor:cursor+nameLength]) {
 						return 0, 0, clientHelloSkip
 					}
-					return 4 + cursor, 4 + cursor + nameLength, clientHelloFound
+					sniStart = 4 + cursor
+					sniEnd = sniStart + nameLength
 				}
 				cursor += nameLength
 			}
-			return 0, 0, clientHelloSkip
 		}
 		offset += extensionLength
 	}
 
+	if sniStart >= 0 && sniEnd > sniStart {
+		return sniStart, sniEnd, clientHelloFound
+	}
 	return 0, 0, clientHelloSkip
 }
 
@@ -425,27 +371,83 @@ func validSni(name []byte) bool {
 	return labelLength > 0
 }
 
-func writeClientHelloShards(conn corenet.Conn, data []byte, firstBoundary, secondBoundary int) error {
-	if firstBoundary <= 0 || secondBoundary < firstBoundary || secondBoundary > len(data) {
-		return writeAll(conn, data)
+type sniShardSegment struct {
+	data  []byte
+	delay time.Duration
+}
+
+func planSniShardSegments(data []byte, cut int) []sniShardSegment {
+	if len(data) == 0 {
+		return nil
+	}
+	if cut <= 0 || cut > len(data) {
+		return []sniShardSegment{{data: append([]byte(nil), data...)}}
 	}
 
-	boundaries := []int{firstBoundary, secondBoundary, len(data)}
-	previous := 0
-	for index, boundary := range boundaries {
-		if boundary <= previous {
-			continue
+	segments := make([]sniShardSegment, 0, cut/5+1)
+	offset := 0
+	for offset < cut {
+		remaining := cut - offset
+		chunkSize := remaining
+		if remaining > 8 {
+			chunkSize = 3 + rand.Intn(6)
+			if remaining-chunkSize < 3 {
+				adjusted := remaining - 3
+				if adjusted >= 3 && adjusted <= 8 {
+					chunkSize = adjusted
+				}
+			}
 		}
-		if err := writeAll(conn, data[previous:boundary]); err != nil {
-			return err
+
+		end := offset + chunkSize
+		segment := sniShardSegment{data: append([]byte(nil), data[offset:end]...)}
+		if end < len(data) {
+			segment.delay = time.Duration(2+rand.Intn(7)) * time.Millisecond
 		}
-		previous = boundary
-		if index < len(boundaries)-1 && previous < len(data) {
-			time.Sleep(time.Duration(8+rand.Intn(13)) * time.Millisecond)
+		segments = append(segments, segment)
+		offset = end
+	}
+
+	if offset < len(data) {
+		segments = append(segments, sniShardSegment{data: append([]byte(nil), data[offset:]...)})
+	}
+
+	const pacingBudget = 100 * time.Millisecond
+	var totalDelay time.Duration
+	for _, segment := range segments {
+		totalDelay += segment.delay
+	}
+	if totalDelay > pacingBudget {
+		scale := float64(pacingBudget) / float64(totalDelay)
+		for index := range segments {
+			segments[index].delay = time.Duration(float64(segments[index].delay) * scale)
 		}
 	}
-	if previous < len(data) {
-		return writeAll(conn, data[previous:])
+	return segments
+}
+
+func writeClientHelloShards(conn corenet.Conn, data []byte, cut int) error {
+	segments := planSniShardSegments(data, cut)
+	if len(segments) == 0 {
+		return nil
+	}
+
+	const pacingBudget = 100 * time.Millisecond
+	started := time.Now()
+	for _, segment := range segments {
+		if err := writeAll(conn, segment.data); err != nil {
+			return err
+		}
+		if segment.delay > 0 {
+			remaining := pacingBudget - time.Since(started)
+			if remaining > 0 {
+				delay := segment.delay
+				if delay > remaining {
+					delay = remaining
+				}
+				time.Sleep(delay)
+			}
+		}
 	}
 	return nil
 }

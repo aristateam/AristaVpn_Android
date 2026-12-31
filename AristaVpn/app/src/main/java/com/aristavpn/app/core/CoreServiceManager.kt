@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
-import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.system.OsConstants
@@ -44,11 +43,10 @@ import kotlinx.coroutines.withContext
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
 import libv2ray.ProcessFinder
-import libv2ray.SocketProtector
 import java.lang.ref.SoftReference
 import java.net.InetSocketAddress
 
-object CoreServiceManager : SocketProtector {
+object CoreServiceManager {
 
     private val coreController: CoreController = CoreNativeManager.newCoreController(CoreCallback())
     private val mMsgReceive = ReceiveMessageHandler()
@@ -69,7 +67,6 @@ object CoreServiceManager : SocketProtector {
             field = value
             val service = value?.get()?.getService()
             CoreNativeManager.initCoreEnv(service)
-            coreController.registerSocketProtector(if (service is VpnService) this else null)
             if (service != null && processFinder == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 processFinder = XrayProcessFinder(service)
                 coreController.registerProcessFinder(processFinder)
@@ -80,8 +77,6 @@ object CoreServiceManager : SocketProtector {
      * Checks if the V2Ray service is running.
      * @return True if the service is running, false otherwise.
      */
-    override fun protectSocket(fd: Int): Boolean = serviceControl?.get()?.vpnProtect(fd) ?: false
-
     fun isRunning() = coreController.isRunning
 
     /**
@@ -146,8 +141,8 @@ object CoreServiceManager : SocketProtector {
         }
 
         val sniBypassEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_SNI_BYPASS_ENABLED, false)
-        val sniBypassTags = if (sniBypassEnabled && config.browserDialerMode.isNullOrBlank()) {
-            SniBypassConfig.collectEligibleOutboundTags(result.content)
+        val sniBypassTags = if (sniBypassEnabled && CoreConfigContextBuilder.isSniBypassSelectionSupported(guid, config)) {
+            SniBypassConfig.collectEligibleOutboundTags(result.content, AppConfig.TAG_PROXY)
         } else {
             emptyList()
         }

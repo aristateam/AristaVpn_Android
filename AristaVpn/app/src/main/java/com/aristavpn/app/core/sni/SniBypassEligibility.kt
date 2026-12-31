@@ -1,7 +1,9 @@
 package com.aristavpn.app.core.sni
 
+import com.aristavpn.app.dto.entities.ProfileEntry
 import com.aristavpn.app.dto.entities.ProfileItem
 import com.aristavpn.app.enums.EConfigType
+import com.aristavpn.app.extension.isComplexType
 import com.aristavpn.app.util.Utils
 
 object SniBypassEligibility {
@@ -22,6 +24,21 @@ object SniBypassEligibility {
         "xhttp"
     )
 
+    fun selectSubscriptionCandidates(
+        selectedGuid: String,
+        selected: ProfileItem,
+        allEntries: List<ProfileEntry>
+    ): List<ProfileEntry> {
+        if (selected.subscriptionId.isBlank()) {
+            return listOf(ProfileEntry(selectedGuid, selected))
+        }
+        return allEntries.asSequence()
+            .filter { it.profile.subscriptionId == selected.subscriptionId }
+            .filter { !it.profile.configType.isComplexType() }
+            .distinctBy { it.guid }
+            .toList()
+    }
+
     fun isCompatible(profile: ProfileItem, fragmentEnabled: Boolean = false): Boolean {
         if (fragmentEnabled || profile.configType !in supportedProtocols) return false
         val port = profile.serverPort?.toIntOrNull() ?: return false
@@ -30,20 +47,23 @@ object SniBypassEligibility {
         if (!profile.flow.isNullOrBlank()) return false
         if (!profile.echConfigList.isNullOrBlank()) return false
         if (!profile.browserDialerMode.isNullOrBlank()) return false
+        if (!profile.proxyChainProfileList.isNullOrEmpty()) return false
         if (!profile.finalMask.isNullOrBlank()) return false
 
         val network = profile.network?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: "tcp"
         if (network !in supportedNetworks) return false
 
-        val serverName = profile.sni
+        val explicitSni = profile.sni
             ?.takeIf { it.isNotBlank() }
             ?.substringBefore(',')
-            ?: profile.host
-                ?.takeIf { it.isNotBlank() }
-                ?.substringBefore(',')
-            ?: profile.server
+        if (explicitSni != null) return isValidServerName(explicitSni)
 
-        return isValidServerName(serverName)
+        val transportSni = if (network == "grpc") profile.authority else profile.host
+        val derivedSni = transportSni
+            ?.takeIf { it.isNotBlank() }
+            ?.substringBefore(',')
+            ?.takeIf { isValidServerName(it) }
+        return isValidServerName(derivedSni ?: profile.server)
     }
 
     fun isValidServerName(value: String?): Boolean {

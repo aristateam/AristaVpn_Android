@@ -1,7 +1,9 @@
 package com.aristavpn.app.core.sni
 
+import com.aristavpn.app.dto.entities.ProfileEntry
 import com.aristavpn.app.dto.entities.ProfileItem
 import com.aristavpn.app.enums.EConfigType
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -15,6 +17,56 @@ class SniBypassEligibilityTest {
             security = "tls"
             network = "tcp"
             sni = "edge.example.com"
+        }
+        assertTrue(SniBypassEligibility.isCompatible(profile))
+    }
+
+    @Test
+    fun standaloneProfileDoesNotSelectOtherUnsubscribedProfiles() {
+        val selected = compatibleProfile()
+        val other = compatibleProfile()
+        val entries = listOf(
+            ProfileEntry("selected", selected),
+            ProfileEntry("other", other)
+        )
+
+        val candidates = SniBypassEligibility.selectSubscriptionCandidates("selected", selected, entries)
+
+        assertEquals(listOf("selected"), candidates.map { it.guid })
+    }
+
+    @Test
+    fun selectsOnlyProfilesFromTheSelectedSubscription() {
+        val selected = compatibleProfile().apply { subscriptionId = "sub-a" }
+        val sameSubscription = compatibleProfile().apply { subscriptionId = "sub-a" }
+        val otherSubscription = compatibleProfile().apply { subscriptionId = "sub-b" }
+        val entries = listOf(
+            ProfileEntry("selected", selected),
+            ProfileEntry("same", sameSubscription),
+            ProfileEntry("other", otherSubscription)
+        )
+
+        val candidates = SniBypassEligibility.selectSubscriptionCandidates("selected", selected, entries)
+
+        assertEquals(listOf("selected", "same"), candidates.map { it.guid })
+    }
+
+    @Test
+    fun fallsBackToDomainEndpointWhenTransportHostIsNotAValidSni() {
+        val profile = compatibleProfile().apply {
+            server = "edge.example.com"
+            host = "192.0.2.20"
+            sni = null
+        }
+        assertTrue(SniBypassEligibility.isCompatible(profile))
+    }
+
+    @Test
+    fun acceptsGrpcAuthorityAsSni() {
+        val profile = compatibleProfile().apply {
+            server = "192.0.2.10"
+            network = "grpc"
+            authority = "grpc.example.com"
         }
         assertTrue(SniBypassEligibility.isCompatible(profile))
     }
@@ -55,6 +107,24 @@ class SniBypassEligibilityTest {
     fun rejectsInvalidPort() {
         assertFalse(SniBypassEligibility.isCompatible(compatibleProfile().apply {
             serverPort = "70000"
+        }))
+    }
+
+    @Test
+    fun rejectsProfilesWithExplicitProxyChains() {
+        val profile = compatibleProfile().apply {
+            proxyChainProfileList = listOf("upstream")
+        }
+        assertFalse(SniBypassEligibility.isCompatible(profile))
+    }
+
+    @Test
+    fun rejectsBrowserDialerAndFinalMaskProfiles() {
+        assertFalse(SniBypassEligibility.isCompatible(compatibleProfile().apply {
+            browserDialerMode = "okhttp"
+        }))
+        assertFalse(SniBypassEligibility.isCompatible(compatibleProfile().apply {
+            finalMask = "{\"udp\":[]}"
         }))
     }
 
