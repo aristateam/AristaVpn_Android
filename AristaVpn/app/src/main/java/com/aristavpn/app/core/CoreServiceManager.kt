@@ -141,7 +141,12 @@ object CoreServiceManager {
         }
 
         val sniBypassEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_SNI_BYPASS_ENABLED, false)
-        val sniBypassTags = if (sniBypassEnabled && CoreConfigContextBuilder.isSniBypassSelectionSupported(guid, config)) {
+        val sniBypassCandidates = if (sniBypassEnabled) {
+            CoreConfigContextBuilder.getSniBypassCandidates(guid, config)
+        } else {
+            emptyList()
+        }
+        val sniBypassTags = if (sniBypassCandidates.isNotEmpty()) {
             SniBypassConfig.collectEligibleOutboundTags(result.content, AppConfig.TAG_PROXY)
         } else {
             emptyList()
