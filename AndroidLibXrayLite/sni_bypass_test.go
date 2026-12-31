@@ -49,7 +49,11 @@ func TestSniBypassSplitsClientHelloIntoSmallWritesWithoutChangingBytes(t *testin
 	}
 
 	sniStart := bytes.Index(hello, []byte("example.com"))
-	if sniStart < 0 || cut != sniStart+len("example.com")+4 {
+	expectedCut := sniStart + len("example.com") + 4
+	if expectedCut > len(hello) {
+		expectedCut = len(hello)
+	}
+	if sniStart < 0 || cut != expectedCut {
 		t.Fatalf("shard cutoff = %d, want SNI end plus four bytes", cut)
 	}
 
@@ -133,7 +137,7 @@ func TestSniBypassBuffersIncompleteClientHello(t *testing.T) {
 func TestSniBypassHandlesClientHelloSplitAcrossTlsRecords(t *testing.T) {
 	hello := testClientHello("example.com")
 	handshake := hello[5:]
-	split := len(handshake) / 2
+	split := bytes.Index(hello, []byte("example.com")) - 5 + len("example.com")/2
 	records := append(testTLSRecord(handshake[:split]), testTLSRecord(handshake[split:])...)
 	underlying := &recordingConn{}
 	conn := &sniBypassConn{Conn: underlying}
@@ -153,7 +157,7 @@ func TestSniBypassHandlesClientHelloSplitAcrossTlsRecords(t *testing.T) {
 func TestSniBypassBuffersClientHelloAcrossTlsRecordWrites(t *testing.T) {
 	hello := testClientHello("example.com")
 	handshake := hello[5:]
-	split := len(handshake) / 2
+	split := bytes.Index(hello, []byte("example.com")) - 5 + len("example.com")/2
 	firstRecord := testTLSRecord(handshake[:split])
 	secondRecord := testTLSRecord(handshake[split:])
 	underlying := &recordingConn{}
@@ -208,6 +212,23 @@ func TestSniBypassPassesClientHelloWithoutSniUnchanged(t *testing.T) {
 	}
 	if len(underlying.writes) != 1 {
 		t.Fatalf("expected one unmodified write, got %d", len(underlying.writes))
+	}
+}
+
+func TestSniBypassPassesMalformedSniUnchanged(t *testing.T) {
+	hello := testClientHello("-invalid.example")
+	underlying := &recordingConn{}
+	conn := &sniBypassConn{Conn: underlying}
+
+	written, err := conn.Write(hello)
+	if err != nil || written != len(hello) {
+		t.Fatalf("Write = (%d, %v)", written, err)
+	}
+	if !bytes.Equal(underlying.buffer.Bytes(), hello) {
+		t.Fatal("ClientHello with invalid SNI must pass through unchanged")
+	}
+	if len(underlying.writes) != 1 {
+		t.Fatalf("expected one unmodified invalid-SNI write, got %d", len(underlying.writes))
 	}
 }
 
@@ -299,6 +320,7 @@ func testClientHello(serverName string) []byte {
 			0, byte(len(name) >> 8), byte(len(name)),
 		}
 		extensions = append(extensions, name...)
+		extensions = append(extensions, 0, 43, 0, 2, 3, 4)
 	}
 
 	body := append([]byte{3, 3}, make([]byte, 32)...)
