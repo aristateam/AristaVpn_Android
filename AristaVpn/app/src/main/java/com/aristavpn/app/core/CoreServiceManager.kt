@@ -28,9 +28,7 @@ import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.service.DialerNativeService
 import com.aristavpn.app.service.DialerWebviewService
 import com.aristavpn.app.service.NetworkMonitor
-import com.aristavpn.app.core.sni.SniBypassConfig
 import com.aristavpn.app.util.LogUtil
-import com.aristavpn.app.util.JsonUtil
 import com.aristavpn.app.util.Utils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -106,7 +104,6 @@ object CoreServiceManager {
             doStartCoreLoop(service, vpnInterface)
             return true
         } catch (e: Exception) {
-            coreController.configureSniBypass(false, "[]")
             val message = e.message?.takeUnless { it.isBlank() } ?: e.javaClass.simpleName
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: $message", e)
             MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, message)
@@ -140,31 +137,7 @@ object CoreServiceManager {
             error(result.errorMessage.ifBlank { "Failed to get V2Ray config" })
         }
 
-        val sniBypassEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_SNI_BYPASS_ENABLED, false)
-        val sniBypassCandidates = if (sniBypassEnabled) {
-            CoreConfigContextBuilder.getSniBypassCandidates(guid, config)
-        } else {
-            emptyList()
-        }
-        val sniBypassTags = if (sniBypassCandidates.isNotEmpty()) {
-            SniBypassConfig.collectEligibleOutboundTags(result.content, AppConfig.TAG_PROXY)
-        } else {
-            emptyList()
-        }
-        coreController.configureSniBypass(sniBypassEnabled, SniBypassConfig.encodeTagsJson(sniBypassTags))
-        if (sniBypassEnabled && sniBypassTags.isEmpty()) {
-            LogUtil.w(AppConfig.TAG, "SNI Bypass is enabled but no eligible Xray outbound was generated")
-        }
-
-        val runtimeRemarks = runCatching {
-            JsonUtil.parseString(result.content)
-                ?.takeIf { it.isJsonObject }
-                ?.asJsonObject
-                ?.get("remarks")
-                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
-                ?.asString
-        }.getOrNull()
-        currentConfig = if (runtimeRemarks.isNullOrBlank()) config else config.copy(remarks = runtimeRemarks)
+        currentConfig = config
         var tunFd = vpnInterface?.fd ?: 0
         val dialerMode = BrowserDialerMode.from(config.browserDialerMode)
         val dialerAddr = if (dialerMode != null) {
@@ -223,7 +196,6 @@ object CoreServiceManager {
         networkMonitor?.unregister()
         networkMonitor = null
         currentVpnInterface = null
-        coreController.configureSniBypass(false, "[]")
 
         if (isRunning()) {
             CoroutineScope(Dispatchers.IO).launch {

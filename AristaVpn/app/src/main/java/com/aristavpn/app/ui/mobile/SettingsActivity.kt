@@ -150,7 +150,6 @@ fun SettingsScreen(
     var fragmentLength by rememberMmkvString(AppConfig.PREF_FRAGMENT_LENGTH, "50-100")
     var fragmentInterval by rememberMmkvString(AppConfig.PREF_FRAGMENT_INTERVAL, "10-20")
     var fragmentMaxSplit by rememberMmkvString(AppConfig.PREF_FRAGMENT_MAXSPLIT, "10")
-    var sniBypassEnabled by rememberMmkvBool(AppConfig.PREF_SNI_BYPASS_ENABLED, false)
     var hysteriaPortHoppingInterval by rememberMmkvString(AppConfig.PREF_HYSTERIA_PORT_HOPPING_INTERVAL, "30")
     var observatoryLeastPingInterval by rememberMmkvString(AppConfig.PREF_OBSERVATORY_LEAST_PING_INTERVAL, AppConfig.OBSERVATORY_LEAST_PING_INTERVAL)
     var observatoryLeastLoadInterval by rememberMmkvString(AppConfig.PREF_OBSERVATORY_LEAST_LOAD_INTERVAL, AppConfig.OBSERVATORY_LEAST_LOAD_INTERVAL)
@@ -378,12 +377,6 @@ fun SettingsScreen(
                     summary = stringResource(R.string.summary_pref_sniffing_enabled),
                     checked = sniffingEnabled,
                     onCheckedChange = { sniffingEnabled = it }
-                )
-                SettingsSwitchItem(
-                    title = stringResource(R.string.title_pref_sni_bypass_enabled),
-                    summary = stringResource(R.string.summary_pref_sni_bypass_enabled),
-                    checked = sniBypassEnabled,
-                    onCheckedChange = { sniBypassEnabled = it }
                 )
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_route_only_enabled),

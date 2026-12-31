@@ -4,14 +4,12 @@ import android.content.Context
 import com.aristavpn.app.AppConfig
 import com.aristavpn.app.dto.CoreConfigContext
 import com.aristavpn.app.dto.entities.ProfileEntry
-import com.aristavpn.app.dto.entities.ProfileItem
 import com.aristavpn.app.enums.BalancerStrategyType
 import com.aristavpn.app.enums.CoreResolvedType
 import com.aristavpn.app.enums.EConfigType
 import com.aristavpn.app.extension.isComplexType
 import com.aristavpn.app.extension.isNotNullEmpty
 import com.aristavpn.app.handler.MmkvManager
-import com.aristavpn.app.core.sni.SniBypassEligibility
 import com.aristavpn.app.handler.SettingsManager
 import com.aristavpn.app.util.LogUtil
 import com.aristavpn.app.util.Utils
@@ -39,8 +37,7 @@ object CoreConfigContextBuilder {
         }
 
         // Step 1: Resolve the main outbound (always tag = TAG_PROXY).
-        val primaryResolvedOutbound = resolveSniBypassOutbound(guid, config)
-            ?: resolveOutbound(AppConfig.TAG_PROXY, ProfileEntry(guid, config)) ?: run {
+        val primaryResolvedOutbound = resolveOutbound(AppConfig.TAG_PROXY, ProfileEntry(guid, config)) ?: run {
             LogUtil.e(AppConfig.TAG, "Failed to resolve main outbound for '${config.remarks}'")
             return null
         }
@@ -66,70 +63,6 @@ object CoreConfigContextBuilder {
      *
      * Custom profiles are ignored at this stage and produce no entry.
      */
-    internal fun getSniBypassCandidates(guid: String, selected: ProfileItem): List<ProfileEntry> {
-        if (selected.configType == EConfigType.CUSTOM || selected.configType == EConfigType.PROXYCHAIN) return emptyList()
-        if (!selected.browserDialerMode.isNullOrBlank()) return emptyList()
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_FRAGMENT_ENABLED, false)) return emptyList()
-        if (hasProxyChain(ProfileEntry(guid, selected))) return emptyList()
-        if (selected.configType == EConfigType.POLICYGROUP && selected.policyGroupSubscriptionId.isNullOrBlank()) {
-            return emptyList()
-        }
-
-        val candidateEntries = if (selected.configType == EConfigType.POLICYGROUP) {
-            resolvePolicyGroupEntries(ProfileEntry(guid, selected))
-        } else {
-            val allEntries = MmkvManager.decodeAllServerList()
-                .asSequence()
-                .distinct()
-                .mapNotNull { candidateGuid ->
-                    MmkvManager.decodeServerConfig(candidateGuid)?.let { ProfileEntry(candidateGuid, it) }
-                }
-                .toList()
-            SniBypassEligibility.selectSubscriptionCandidates(guid, selected, allEntries)
-                .filter {
-                    if (!it.profile.server.isNotNullEmpty()) return@filter false
-                    Utils.isPureIpAddress(it.profile.server!!) || Utils.isValidUrl(it.profile.server!!)
-                }
-        }
-
-        return candidateEntries.asSequence()
-            .distinctBy { it.guid }
-            .filter { !hasProxyChain(it) && SniBypassEligibility.isCompatible(it.profile) }
-            .toList()
-    }
-
-    private fun resolveSniBypassOutbound(guid: String, selected: ProfileItem): CoreConfigContext.ResolvedOutbound? {
-        if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_SNI_BYPASS_ENABLED, false)) return null
-        val compatibleEntries = getSniBypassCandidates(guid, selected)
-        if (compatibleEntries.isEmpty()) {
-            LogUtil.w(AppConfig.TAG, "SNI Bypass is enabled but no compatible TLS/TCP profile was found")
-            return null
-        }
-
-        if (compatibleEntries.size == 1) {
-            val entry = compatibleEntries.first()
-            return CoreConfigContext.ResolvedOutbound(
-                tag = AppConfig.TAG_PROXY,
-                entry = entry,
-                resolvedEntries = listOf(entry),
-                resolvedType = CoreResolvedType.NORMAL
-            )
-        }
-
-        val automaticGroup = ProfileItem.create(EConfigType.POLICYGROUP).apply {
-            remarks = selected.remarks
-            policyGroupTestOutbounds = true
-            policyGroupSubscriptionId = selected.policyGroupSubscriptionId ?: selected.subscriptionId
-            policyGroupFilter = ""
-        }
-        return CoreConfigContext.ResolvedOutbound(
-            tag = AppConfig.TAG_PROXY,
-            entry = ProfileEntry(guid, automaticGroup),
-            resolvedEntries = compatibleEntries,
-            resolvedType = CoreResolvedType.POLICYGROUP
-        )
-    }
-
     private fun resolveOutbound(tag: String, entry: ProfileEntry): CoreConfigContext.ResolvedOutbound? {
         if (entry.profile.configType == EConfigType.CUSTOM) {
             return null
@@ -295,11 +228,6 @@ object CoreConfigContextBuilder {
      *
      * outbounds are normalized into three tags only: proxy / direct / block.
      */
-    private fun hasProxyChain(entry: ProfileEntry): Boolean {
-        if (!entry.profile.proxyChainProfileList.isNullOrEmpty()) return true
-        return resolveProxyChainEntriesFromGroup(entry).size > 1
-    }
-
     private fun collectRoutingDomainRulesForDns(): List<CoreConfigContext.RoutingDomainRule> {
         val rulesetItems = MmkvManager.decodeRoutingRulesets() ?: return emptyList()
         val result = mutableListOf<CoreConfigContext.RoutingDomainRule>()

@@ -32,8 +32,7 @@ object TrojanFmt : FmtBase() {
             val queryParam = getQueryParam(uri)
 
             getItemFormQuery(config, queryParam)
-            // Trojan is TLS-based; do not allow an imported "security=none" to disable TLS.
-            config.security = AppConfig.TLS
+            config.security = queryParam["security"] ?: AppConfig.TLS
         }
 
         return config

@@ -90,21 +90,7 @@ object JsonUtil {
         if (src == null)
             return null
         try {
-            val jsonObject = JsonParser.parseString(src).getAsJsonObject()
-            // Xray's XHTTP xmux.hKeepAlivePeriod is int64. Normalize integral
-            // decimal JSON values such as 5.0 to an integer token before serialization.
-            val xmux = jsonObject.getAsJsonObject("xmux")
-            val keepAlivePeriod = xmux?.get("hKeepAlivePeriod")
-            if (keepAlivePeriod != null && keepAlivePeriod.isJsonPrimitive &&
-                keepAlivePeriod.asJsonPrimitive.isNumber
-            ) {
-                try {
-                    xmux.add("hKeepAlivePeriod", JsonPrimitive(keepAlivePeriod.asBigDecimal.longValueExact()))
-                } catch (_: ArithmeticException) {
-                    // Preserve non-integral values so Xray can report invalid input.
-                }
-            }
-            return jsonObject
+            return JsonParser.parseString(src).getAsJsonObject()
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to parse JSON string", e)
             return null
