@@ -210,32 +210,93 @@ const (
 )
 
 func locateClientHelloSni(data []byte) (int, int, clientHelloState) {
-	if len(data) < 5 {
-		return 0, 0, clientHelloIncomplete
-	}
-	if data[0] != 22 || data[1] != 3 || data[2] > 4 {
-		return 0, 0, clientHelloSkip
-	}
-
-	recordLength := int(data[3])<<8 | int(data[4])
-	if recordLength <= 0 || recordLength > maxSniClientHelloSize-5 {
-		return 0, 0, clientHelloSkip
-	}
-	recordEnd := 5 + recordLength
-	if len(data) < recordEnd {
+	if len(data) == 0 {
 		return 0, 0, clientHelloIncomplete
 	}
 
-	record := data[5:recordEnd]
-	if len(record) < 4 || record[0] != 1 {
+	handshake := make([]byte, 0, 4096)
+	rawOffsets := make([]int, 0, 4096)
+	offset := 0
+	expectedHandshakeLength := -1
+
+	for offset < len(data) {
+		if len(data)-offset < 5 {
+			return 0, 0, clientHelloIncomplete
+		}
+		if data[offset] != 22 || data[offset+1] != 3 || data[offset+2] > 4 {
+			return 0, 0, clientHelloSkip
+		}
+
+		recordLength := int(data[offset+3])<<8 | int(data[offset+4])
+		if recordLength <= 0 || recordLength > maxSniClientHelloSize-5 {
+			return 0, 0, clientHelloSkip
+		}
+		recordEnd := offset + 5 + recordLength
+		if len(data) < recordEnd {
+			return 0, 0, clientHelloIncomplete
+		}
+
+		for index := offset + 5; index < recordEnd; index++ {
+			handshake = append(handshake, data[index])
+			rawOffsets = append(rawOffsets, index)
+		}
+		offset = recordEnd
+
+		if len(handshake) >= 4 && expectedHandshakeLength < 0 {
+			if handshake[0] != 1 {
+				return 0, 0, clientHelloSkip
+			}
+			bodyLength := int(handshake[1])<<16 | int(handshake[2])<<8 | int(handshake[3])
+			if bodyLength < 34 || bodyLength > maxSniClientHelloSize-4 {
+				return 0, 0, clientHelloSkip
+			}
+			expectedHandshakeLength = bodyLength + 4
+		}
+
+		if expectedHandshakeLength >= 0 && len(handshake) >= expectedHandshakeLength {
+			sniStart, sniEnd, state := clientHelloSniRange(handshake[:expectedHandshakeLength])
+			if state != clientHelloFound {
+				return 0, 0, state
+			}
+			if sniStart < 0 || sniEnd <= sniStart || sniEnd > len(rawOffsets) {
+				return 0, 0, clientHelloSkip
+			}
+
+			sniLength := sniEnd - sniStart
+			firstCount := sniLength / 3
+			if firstCount < 1 {
+				firstCount = 1
+			}
+			secondCount := (2 * sniLength) / 3
+			if secondCount <= firstCount {
+				secondCount = firstCount + 1
+			}
+			if secondCount > sniLength {
+				secondCount = sniLength
+			}
+
+			firstBoundary := rawOffsets[sniStart+firstCount-1] + 1
+			secondBoundary := rawOffsets[sniStart+secondCount-1] + 1
+			if sniLength == 1 {
+				firstBoundary = rawOffsets[sniStart]
+			}
+			return firstBoundary, secondBoundary, clientHelloFound
+		}
+	}
+
+	return 0, 0, clientHelloIncomplete
+}
+
+func clientHelloSniRange(handshake []byte) (int, int, clientHelloState) {
+	if len(handshake) < 4 || handshake[0] != 1 {
 		return 0, 0, clientHelloSkip
 	}
-	handshakeLength := int(record[1])<<16 | int(record[2])<<8 | int(record[3])
-	if handshakeLength < 34 || handshakeLength+4 > len(record) {
+	handshakeLength := int(handshake[1])<<16 | int(handshake[2])<<8 | int(handshake[3])
+	if handshakeLength < 34 || handshakeLength+4 > len(handshake) {
 		return 0, 0, clientHelloSkip
 	}
 
-	body := record[4 : 4+handshakeLength]
+	body := handshake[4 : 4+handshakeLength]
 	offset := 34
 	if offset >= len(body) {
 		return 0, 0, clientHelloSkip
@@ -314,8 +375,7 @@ func locateClientHelloSni(data []byte) (int, int, clientHelloState) {
 					if !validSni(name) {
 						return 0, 0, clientHelloSkip
 					}
-					rawStart := 9 + cursor
-					return rawStart, rawStart + nameLength, clientHelloFound
+					return 4 + cursor, 4 + cursor + nameLength, clientHelloFound
 				}
 				cursor += nameLength
 			}
@@ -365,21 +425,9 @@ func validSni(name []byte) bool {
 	return labelLength > 0
 }
 
-func writeClientHelloShards(conn corenet.Conn, data []byte, sniStart, sniEnd int) error {
-	if sniStart <= 0 || sniEnd <= sniStart || sniEnd > len(data) {
+func writeClientHelloShards(conn corenet.Conn, data []byte, firstBoundary, secondBoundary int) error {
+	if firstBoundary <= 0 || secondBoundary < firstBoundary || secondBoundary > len(data) {
 		return writeAll(conn, data)
-	}
-
-	sniLength := sniEnd - sniStart
-	firstBoundary := sniStart + (sniLength+2)/3
-	secondBoundary := sniStart + (2*sniLength)/3
-	if sniLength == 1 {
-		firstBoundary = sniStart
-	} else if firstBoundary >= sniEnd {
-		firstBoundary = sniStart + 1
-	}
-	if secondBoundary <= firstBoundary || secondBoundary >= sniEnd {
-		secondBoundary = sniEnd
 	}
 
 	boundaries := []int{firstBoundary, secondBoundary, len(data)}

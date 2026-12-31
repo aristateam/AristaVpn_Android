@@ -72,6 +72,53 @@ func TestSniBypassBuffersIncompleteClientHello(t *testing.T) {
 	}
 }
 
+func TestSniBypassHandlesClientHelloSplitAcrossTlsRecords(t *testing.T) {
+	hello := testClientHello("example.com")
+	handshake := hello[5:]
+	split := len(handshake) / 2
+	records := append(testTLSRecord(handshake[:split]), testTLSRecord(handshake[split:])...)
+	underlying := &recordingConn{}
+	conn := &sniBypassConn{Conn: underlying}
+
+	written, err := conn.Write(records)
+	if err != nil || written != len(records) {
+		t.Fatalf("Write = (%d, %v)", written, err)
+	}
+	if !bytes.Equal(underlying.buffer.Bytes(), records) {
+		t.Fatal("multi-record ClientHello bytes differ from original")
+	}
+	if len(underlying.writes) < 2 {
+		t.Fatalf("expected sharded writes, got %d", len(underlying.writes))
+	}
+}
+
+func TestSniBypassBuffersClientHelloAcrossTlsRecordWrites(t *testing.T) {
+	hello := testClientHello("example.com")
+	handshake := hello[5:]
+	split := len(handshake) / 2
+	firstRecord := testTLSRecord(handshake[:split])
+	secondRecord := testTLSRecord(handshake[split:])
+	underlying := &recordingConn{}
+	conn := &sniBypassConn{Conn: underlying}
+
+	if written, err := conn.Write(firstRecord); err != nil || written != len(firstRecord) {
+		t.Fatalf("first Write = (%d, %v)", written, err)
+	}
+	if underlying.buffer.Len() != 0 {
+		t.Fatal("incomplete multi-record ClientHello was sent before inspection completed")
+	}
+
+	if written, err := conn.Write(secondRecord); err != nil || written != len(secondRecord) {
+		t.Fatalf("second Write = (%d, %v)", written, err)
+	}
+	if !bytes.Equal(underlying.buffer.Bytes(), append(firstRecord, secondRecord...)) {
+		t.Fatal("buffered multi-record ClientHello bytes differ from original")
+	}
+	if len(underlying.writes) < 2 {
+		t.Fatalf("expected sharded writes, got %d", len(underlying.writes))
+	}
+}
+
 func TestSniBypassPassesNonTlsDataUnchanged(t *testing.T) {
 	payload := []byte("plain tcp payload")
 	underlying := &recordingConn{}
@@ -153,6 +200,10 @@ func testClientHello(serverName string) []byte {
 		byte(len(body)),
 	}
 	handshake = append(handshake, body...)
-	record := []byte{22, 3, 1, byte(len(handshake) >> 8), byte(len(handshake))}
-	return append(record, handshake...)
+	return testTLSRecord(handshake)
+}
+
+func testTLSRecord(payload []byte) []byte {
+	record := []byte{22, 3, 1, byte(len(payload) >> 8), byte(len(payload))}
+	return append(record, payload...)
 }
