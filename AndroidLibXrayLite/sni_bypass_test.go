@@ -74,8 +74,12 @@ func TestSniBypassBuffersIncompleteClientHello(t *testing.T) {
 
 func TestSniBypassHandlesClientHelloSplitAcrossTlsRecords(t *testing.T) {
 	hello := testClientHello("example.com")
+	firstBoundary, _, state := locateClientHelloSni(hello)
+	if state != clientHelloFound {
+		t.Fatal("test ClientHello did not contain a valid SNI")
+	}
 	handshake := hello[5:]
-	split := len(handshake) / 2
+	split := firstBoundary - 5
 	records := append(testTLSRecord(handshake[:split]), testTLSRecord(handshake[split:])...)
 	underlying := &recordingConn{}
 	conn := &sniBypassConn{Conn: underlying}
@@ -94,8 +98,12 @@ func TestSniBypassHandlesClientHelloSplitAcrossTlsRecords(t *testing.T) {
 
 func TestSniBypassBuffersClientHelloAcrossTlsRecordWrites(t *testing.T) {
 	hello := testClientHello("example.com")
+	firstBoundary, _, state := locateClientHelloSni(hello)
+	if state != clientHelloFound {
+		t.Fatal("test ClientHello did not contain a valid SNI")
+	}
 	handshake := hello[5:]
-	split := len(handshake) / 2
+	split := firstBoundary - 5
 	firstRecord := testTLSRecord(handshake[:split])
 	secondRecord := testTLSRecord(handshake[split:])
 	underlying := &recordingConn{}
