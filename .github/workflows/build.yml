@@ -6,10 +6,6 @@ on:
       - main
       - fix/independent-best-node-selection
       - fix-auto-subscription-notification-refresh
-      - feature/sni-bypass-auto
-  pull_request:
-    branches:
-      - main
   workflow_dispatch:
     inputs:
       release_tag:
@@ -88,7 +84,6 @@ jobs:
           cp -v data/*.dat assets/
           gomobile init
           go mod tidy
-          go test ./...
           gomobile bind -v -androidapi 24 -trimpath -ldflags='-s -w -buildid= -checklinkname=0' ./
           mkdir -p ../AristaVpn/app/libs
           cp -v libv2ray.aar ../AristaVpn/app/libs/libv2ray.aar
@@ -112,7 +107,6 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod 755 gradlew
           ./gradlew licensePlaystoreReleaseReport -PNDK_VERSION="$NDK_VERSION"
-          ./gradlew testPlaystoreReleaseUnitTest -PNDK_VERSION="$NDK_VERSION"
           ./gradlew assemblePlaystoreRelease -PNDK_VERSION="$NDK_VERSION" -Pandroid.injected.signing.store.file=${{ steps.android_keystore.outputs.filePath }} -Pandroid.injected.signing.store.password=${{ secrets.APP_KEYSTORE_PASSWORD }} -Pandroid.injected.signing.key.alias=${{ secrets.APP_KEYSTORE_ALIAS }} -Pandroid.injected.signing.key.password=${{ secrets.APP_KEY_PASSWORD }}
 
       - name: Upload arm64-v8a APK

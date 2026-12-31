@@ -18,6 +18,7 @@ android {
     // Match CI by default: the NDK strips jniLibs, so its version affects APK bytes.
     // Keep the override for builds that intentionally select a different NDK.
     ndkVersion = providers.gradleProperty("NDK_VERSION").getOrElse("30.0.16248370")
+    testBuildType = "release"
 
     defaultConfig {
         applicationId = "com.aristavpn.app"
