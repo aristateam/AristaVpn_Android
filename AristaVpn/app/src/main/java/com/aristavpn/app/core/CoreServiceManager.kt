@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
+import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.system.OsConstants
@@ -28,6 +29,7 @@ import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.service.DialerNativeService
 import com.aristavpn.app.service.DialerWebviewService
 import com.aristavpn.app.service.NetworkMonitor
+import com.aristavpn.app.core.sni.SniBypassConfig
 import com.aristavpn.app.util.LogUtil
 import com.aristavpn.app.util.Utils
 import kotlinx.coroutines.CancellationException
@@ -41,10 +43,11 @@ import kotlinx.coroutines.withContext
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
 import libv2ray.ProcessFinder
+import libv2ray.SocketProtector
 import java.lang.ref.SoftReference
 import java.net.InetSocketAddress
 
-object CoreServiceManager {
+object CoreServiceManager : SocketProtector {
 
     private val coreController: CoreController = CoreNativeManager.newCoreController(CoreCallback())
     private val mMsgReceive = ReceiveMessageHandler()
@@ -65,6 +68,7 @@ object CoreServiceManager {
             field = value
             val service = value?.get()?.getService()
             CoreNativeManager.initCoreEnv(service)
+            coreController.registerSocketProtector(if (service is VpnService) this else null)
             if (service != null && processFinder == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 processFinder = XrayProcessFinder(service)
                 coreController.registerProcessFinder(processFinder)
@@ -75,6 +79,8 @@ object CoreServiceManager {
      * Checks if the V2Ray service is running.
      * @return True if the service is running, false otherwise.
      */
+    override fun protectSocket(fd: Int): Boolean = serviceControl?.get()?.vpnProtect(fd) ?: false
+
     fun isRunning() = coreController.isRunning
 
     /**
@@ -104,6 +110,7 @@ object CoreServiceManager {
             doStartCoreLoop(service, vpnInterface)
             return true
         } catch (e: Exception) {
+            coreController.configureSniBypass(false, "[]")
             val message = e.message?.takeUnless { it.isBlank() } ?: e.javaClass.simpleName
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: $message", e)
             MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, message)
@@ -135,6 +142,17 @@ object CoreServiceManager {
         LogUtil.d(AppConfig.TAG, result.content)
         if (!result.status) {
             error(result.errorMessage.ifBlank { "Failed to get V2Ray config" })
+        }
+
+        val sniBypassEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_SNI_BYPASS_ENABLED, false)
+        val sniBypassTags = if (sniBypassEnabled) {
+            SniBypassConfig.collectEligibleOutboundTags(result.content)
+        } else {
+            emptyList()
+        }
+        coreController.configureSniBypass(sniBypassEnabled, SniBypassConfig.encodeTagsJson(sniBypassTags))
+        if (sniBypassEnabled && sniBypassTags.isEmpty()) {
+            LogUtil.w(AppConfig.TAG, "SNI Bypass is enabled but no eligible Xray outbound was generated")
         }
 
         currentConfig = config

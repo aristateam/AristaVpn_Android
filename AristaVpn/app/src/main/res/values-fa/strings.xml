@@ -230,6 +230,8 @@
 
     <string name="title_pref_sniffing_enabled">فعال‌سازی تشخیص دامنهٔ مقصد در ترافیک (Sniffing)</string>
     <string name="summary_pref_sniffing_enabled">شناسایی دامنه‌های مقصد از ترافیک (به‌طور پیش‌فرض فعال است).</string>
+    <string name="title_pref_sni_bypass_enabled">فعال‌سازی SNI Bypass</string>
+    <string name="summary_pref_sni_bypass_enabled">به‌صورت خودکار کم‌تأخیرترین نود سازگار با TLS روی TCP را از اشتراک انتخاب‌شده برمی‌گزیند و ClientHello را قطعه‌بندی می‌کند. Reality، UDP/QUIC، ECH و نودهای دارای Fragment موجود پشتیبانی نمی‌شوند. پس از تغییر، اتصال را دوباره برقرار کنید.</string>
     <string name="title_pref_route_only_enabled">فعال‌سازی routeOnly</string>
     <string name="summary_pref_route_only_enabled">از نام دامنهٔ شناسایی‌شده فقط برای مسیریابی استفاده کنید و آدرس مقصد را به‌صورت IP نگه دارید.</string>
 

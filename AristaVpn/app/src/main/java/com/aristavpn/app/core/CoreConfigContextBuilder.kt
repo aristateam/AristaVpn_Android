@@ -4,12 +4,14 @@ import android.content.Context
 import com.aristavpn.app.AppConfig
 import com.aristavpn.app.dto.CoreConfigContext
 import com.aristavpn.app.dto.entities.ProfileEntry
+import com.aristavpn.app.dto.entities.ProfileItem
 import com.aristavpn.app.enums.BalancerStrategyType
 import com.aristavpn.app.enums.CoreResolvedType
 import com.aristavpn.app.enums.EConfigType
 import com.aristavpn.app.extension.isComplexType
 import com.aristavpn.app.extension.isNotNullEmpty
 import com.aristavpn.app.handler.MmkvManager
+import com.aristavpn.app.core.sni.SniBypassEligibility
 import com.aristavpn.app.handler.SettingsManager
 import com.aristavpn.app.util.LogUtil
 import com.aristavpn.app.util.Utils
@@ -37,7 +39,8 @@ object CoreConfigContextBuilder {
         }
 
         // Step 1: Resolve the main outbound (always tag = TAG_PROXY).
-        val primaryResolvedOutbound = resolveOutbound(AppConfig.TAG_PROXY, ProfileEntry(guid, config)) ?: run {
+        val primaryResolvedOutbound = resolveSniBypassOutbound(guid, config)
+            ?: resolveOutbound(AppConfig.TAG_PROXY, ProfileEntry(guid, config)) ?: run {
             LogUtil.e(AppConfig.TAG, "Failed to resolve main outbound for '${config.remarks}'")
             return null
         }
@@ -55,6 +58,61 @@ object CoreConfigContextBuilder {
             routingRegion = routingRegion,
             resolvedOutbounds = resolvedOutbounds + fallbackResolvedOutbounds,
             routingDomainRules = routingDomainRules,
+        )
+    }
+
+    private fun resolveSniBypassOutbound(guid: String, selected: ProfileItem): CoreConfigContext.ResolvedOutbound? {
+        if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_SNI_BYPASS_ENABLED, false)) return null
+        if (selected.configType == EConfigType.CUSTOM || selected.configType == EConfigType.PROXYCHAIN) return null
+
+        val candidateEntries = if (selected.configType == EConfigType.POLICYGROUP) {
+            resolvePolicyGroupEntries(ProfileEntry(guid, selected))
+        } else {
+            MmkvManager.decodeAllServerList()
+                .asSequence()
+                .distinct()
+                .mapNotNull { candidateGuid ->
+                    val profile = MmkvManager.decodeServerConfig(candidateGuid) ?: return@mapNotNull null
+                    if (profile.subscriptionId != selected.subscriptionId || profile.configType.isComplexType()) {
+                        return@mapNotNull null
+                    }
+                    if (!profile.server.isNotNullEmpty()) return@mapNotNull null
+                    if (!Utils.isPureIpAddress(profile.server!!) && !Utils.isValidUrl(profile.server!!)) {
+                        return@mapNotNull null
+                    }
+                    ProfileEntry(candidateGuid, profile)
+                }
+                .toList()
+        }
+
+        val fragmentEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_FRAGMENT_ENABLED, false)
+        val compatibleEntries = candidateEntries.filter {
+            SniBypassEligibility.isCompatible(it.profile, fragmentEnabled)
+        }
+        if (compatibleEntries.isEmpty()) {
+            LogUtil.w(AppConfig.TAG, "SNI Bypass is enabled but the selected subscription has no compatible TLS/TCP profiles")
+            return null
+        }
+
+        if (compatibleEntries.size == 1) {
+            val selectedEntry = compatibleEntries.first()
+            return CoreConfigContext.ResolvedOutbound(
+                tag = AppConfig.TAG_PROXY,
+                entry = selectedEntry,
+                resolvedEntries = listOf(selectedEntry),
+                resolvedType = CoreResolvedType.NORMAL,
+            )
+        }
+
+        val automaticGroup = ProfileItem.create(EConfigType.POLICYGROUP).apply {
+            remarks = "SNI Bypass Auto"
+            policyGroupTestOutbounds = true
+        }
+        return CoreConfigContext.ResolvedOutbound(
+            tag = AppConfig.TAG_PROXY,
+            entry = ProfileEntry(guid, automaticGroup),
+            resolvedEntries = compatibleEntries,
+            resolvedType = CoreResolvedType.POLICYGROUP,
         )
     }
 

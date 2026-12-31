@@ -1,0 +1,416 @@
+package libv2ray
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"math/rand"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	corenet "github.com/xtls/xray-core/common/net"
+	"github.com/xtls/xray-core/common/session"
+	"github.com/xtls/xray-core/transport/internet"
+)
+
+const maxSniClientHelloSize = 65536
+
+type SocketProtector interface {
+	ProtectSocket(fd int) bool
+}
+
+type socketProtectorReference struct {
+	protector SocketProtector
+}
+
+type sniBypassConfiguration struct {
+	enabled bool
+	tags    map[string]struct{}
+}
+
+var (
+	activeSocketProtector atomic.Pointer[socketProtectorReference]
+	activeSniBypass       atomic.Pointer[sniBypassConfiguration]
+)
+
+func (x *CoreController) RegisterSocketProtector(protector SocketProtector) {
+	if protector == nil {
+		activeSocketProtector.Store(nil)
+		return
+	}
+	activeSocketProtector.Store(&socketProtectorReference{protector: protector})
+}
+
+func (x *CoreController) ConfigureSniBypass(enabled bool, tagsJSON string) {
+	var tags []string
+	if err := json.Unmarshal([]byte(tagsJSON), &tags); err != nil {
+		enabled = false
+		tags = nil
+	}
+	configuration := &sniBypassConfiguration{
+		enabled: enabled,
+		tags:    make(map[string]struct{}, len(tags)),
+	}
+	for _, tag := range tags {
+		if tag != "" {
+			configuration.tags[tag] = struct{}{}
+		}
+	}
+	configuration.enabled = configuration.enabled && len(configuration.tags) > 0
+	activeSniBypass.Store(configuration)
+}
+
+func init() {
+	if err := internet.RegisterDialerController(protectSniBypassSocket); err != nil {
+		log.Printf("SNI Bypass socket controller registration failed: %v", err)
+	}
+	internet.UseAlternativeSystemDialer(&sniBypassSystemDialer{
+		base: &internet.DefaultSystemDialer{},
+	})
+}
+
+func protectSniBypassSocket(_ string, address string, raw syscall.RawConn) error {
+	configuration := activeSniBypass.Load()
+	if configuration == nil || !configuration.enabled {
+		return nil
+	}
+	reference := activeSocketProtector.Load()
+	if reference == nil || reference.protector == nil {
+		return nil
+	}
+
+	var protectErr error
+	if err := raw.Control(func(fd uintptr) {
+		if !reference.protector.ProtectSocket(int(fd)) {
+			protectErr = fmt.Errorf("VpnService rejected protected socket to %s", address)
+		}
+	}); err != nil {
+		return err
+	}
+	return protectErr
+}
+
+type sniBypassSystemDialer struct {
+	base internet.SystemDialer
+}
+
+func (d *sniBypassSystemDialer) Dial(
+	ctx context.Context,
+	source corenet.Address,
+	destination corenet.Destination,
+	sockopt *internet.SocketConfig,
+) (corenet.Conn, error) {
+	conn, err := d.base.Dial(ctx, source, destination, sockopt)
+	if err != nil {
+		return nil, err
+	}
+
+	configuration := activeSniBypass.Load()
+	outbound := session.OutboundFromContext(ctx)
+	if configuration == nil ||
+		!configuration.enabled ||
+		outbound == nil ||
+		destination.Network != corenet.Network_TCP {
+		return conn, nil
+	}
+	if _, eligible := configuration.tags[outbound.Tag]; !eligible {
+		return conn, nil
+	}
+
+	if tcpConn, ok := conn.(*corenet.TCPConn); ok {
+		_ = tcpConn.SetNoDelay(true)
+	}
+	return &sniBypassConn{Conn: conn}, nil
+}
+
+func (d *sniBypassSystemDialer) DestIpAddress() corenet.IP {
+	return d.base.DestIpAddress()
+}
+
+type sniBypassConn struct {
+	corenet.Conn
+	mu      sync.Mutex
+	pending []byte
+	done    bool
+}
+
+func (c *sniBypassConn) Write(data []byte) (int, error) {
+	if len(data) == 0 {
+		return 0, nil
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.done {
+		return c.Conn.Write(data)
+	}
+
+	c.pending = append(c.pending, data...)
+	if len(c.pending) > maxSniClientHelloSize {
+		c.done = true
+		pending := c.pending
+		c.pending = nil
+		if err := writeAll(c.Conn, pending); err != nil {
+			return 0, err
+		}
+		return len(data), nil
+	}
+
+	start, end, state := locateClientHelloSni(c.pending)
+	switch state {
+	case clientHelloIncomplete:
+		return len(data), nil
+	case clientHelloFound:
+		c.done = true
+		pending := c.pending
+		c.pending = nil
+		if err := writeClientHelloShards(c.Conn, pending, start, end); err != nil {
+			return 0, err
+		}
+		return len(data), nil
+	default:
+		c.done = true
+		pending := c.pending
+		c.pending = nil
+		if err := writeAll(c.Conn, pending); err != nil {
+			return 0, err
+		}
+		return len(data), nil
+	}
+}
+
+func (c *sniBypassConn) Close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	var writeErr error
+	if len(c.pending) > 0 {
+		writeErr = writeAll(c.Conn, c.pending)
+		c.pending = nil
+	}
+	closeErr := c.Conn.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	return closeErr
+}
+
+type clientHelloState uint8
+
+const (
+	clientHelloSkip clientHelloState = iota
+	clientHelloIncomplete
+	clientHelloFound
+)
+
+func locateClientHelloSni(data []byte) (int, int, clientHelloState) {
+	if len(data) < 5 {
+		return 0, 0, clientHelloIncomplete
+	}
+	if data[0] != 22 || data[1] != 3 || data[2] > 4 {
+		return 0, 0, clientHelloSkip
+	}
+
+	recordLength := int(data[3])<<8 | int(data[4])
+	if recordLength <= 0 || recordLength > maxSniClientHelloSize-5 {
+		return 0, 0, clientHelloSkip
+	}
+	recordEnd := 5 + recordLength
+	if len(data) < recordEnd {
+		return 0, 0, clientHelloIncomplete
+	}
+
+	record := data[5:recordEnd]
+	if len(record) < 4 || record[0] != 1 {
+		return 0, 0, clientHelloSkip
+	}
+	handshakeLength := int(record[1])<<16 | int(record[2])<<8 | int(record[3])
+	if handshakeLength < 34 || handshakeLength+4 > len(record) {
+		return 0, 0, clientHelloSkip
+	}
+
+	body := record[4 : 4+handshakeLength]
+	offset := 34
+	if offset >= len(body) {
+		return 0, 0, clientHelloSkip
+	}
+
+	sessionIDLength := int(body[offset])
+	offset++
+	if sessionIDLength > len(body)-offset {
+		return 0, 0, clientHelloSkip
+	}
+	offset += sessionIDLength
+
+	if len(body)-offset < 2 {
+		return 0, 0, clientHelloSkip
+	}
+	cipherLength := int(body[offset])<<8 | int(body[offset+1])
+	offset += 2
+	if cipherLength < 2 || cipherLength%2 != 0 || cipherLength > len(body)-offset {
+		return 0, 0, clientHelloSkip
+	}
+	offset += cipherLength
+
+	if offset >= len(body) {
+		return 0, 0, clientHelloSkip
+	}
+	compressionLength := int(body[offset])
+	offset++
+	if compressionLength == 0 || compressionLength > len(body)-offset {
+		return 0, 0, clientHelloSkip
+	}
+	offset += compressionLength
+
+	if offset == len(body) || len(body)-offset < 2 {
+		return 0, 0, clientHelloSkip
+	}
+	extensionsLength := int(body[offset])<<8 | int(body[offset+1])
+	offset += 2
+	if extensionsLength != len(body)-offset {
+		return 0, 0, clientHelloSkip
+	}
+	extensionsEnd := offset + extensionsLength
+
+	for offset < extensionsEnd {
+		if extensionsEnd-offset < 4 {
+			return 0, 0, clientHelloSkip
+		}
+		extensionType := int(body[offset])<<8 | int(body[offset+1])
+		extensionLength := int(body[offset+2])<<8 | int(body[offset+3])
+		offset += 4
+		if extensionLength > extensionsEnd-offset {
+			return 0, 0, clientHelloSkip
+		}
+
+		if extensionType == 0 {
+			if extensionLength < 2 {
+				return 0, 0, clientHelloSkip
+			}
+			listLength := int(body[offset])<<8 | int(body[offset+1])
+			if listLength != extensionLength-2 {
+				return 0, 0, clientHelloSkip
+			}
+			cursor := offset + 2
+			end := offset + extensionLength
+			for cursor < end {
+				if end-cursor < 3 {
+					return 0, 0, clientHelloSkip
+				}
+				nameType := body[cursor]
+				nameLength := int(body[cursor+1])<<8 | int(body[cursor+2])
+				cursor += 3
+				if nameLength == 0 || nameLength > end-cursor {
+					return 0, 0, clientHelloSkip
+				}
+				if nameType == 0 {
+					name := body[cursor : cursor+nameLength]
+					if !validSni(name) {
+						return 0, 0, clientHelloSkip
+					}
+					rawStart := 9 + cursor
+					return rawStart, rawStart + nameLength, clientHelloFound
+				}
+				cursor += nameLength
+			}
+			return 0, 0, clientHelloSkip
+		}
+		offset += extensionLength
+	}
+
+	return 0, 0, clientHelloSkip
+}
+
+func validSni(name []byte) bool {
+	if len(name) == 0 || len(name) > 253 {
+		return false
+	}
+	labelLength := 0
+	labelStartsWithHyphen := false
+	var previous byte
+	for index, value := range name {
+		if value == '.' {
+			if labelLength == 0 || previous == '-' {
+				return false
+			}
+			labelLength = 0
+			labelStartsWithHyphen = false
+			previous = value
+			continue
+		}
+		if !((value >= 'a' && value <= 'z') ||
+			(value >= 'A' && value <= 'Z') ||
+			(value >= '0' && value <= '9') ||
+			value == '-') {
+			return false
+		}
+		if labelLength == 0 && value == '-' {
+			labelStartsWithHyphen = true
+		}
+		labelLength++
+		if labelLength > 63 || labelStartsWithHyphen {
+			return false
+		}
+		previous = value
+		if index == len(name)-1 && previous == '-' {
+			return false
+		}
+	}
+	return labelLength > 0
+}
+
+func writeClientHelloShards(conn corenet.Conn, data []byte, sniStart, sniEnd int) error {
+	if sniStart <= 0 || sniEnd <= sniStart || sniEnd > len(data) {
+		return writeAll(conn, data)
+	}
+
+	sniLength := sniEnd - sniStart
+	firstBoundary := sniStart + (sniLength+2)/3
+	secondBoundary := sniStart + (2*sniLength)/3
+	if sniLength == 1 {
+		firstBoundary = sniStart
+	} else if firstBoundary >= sniEnd {
+		firstBoundary = sniStart + 1
+	}
+	if secondBoundary <= firstBoundary || secondBoundary >= sniEnd {
+		secondBoundary = sniEnd
+	}
+
+	boundaries := []int{firstBoundary, secondBoundary, len(data)}
+	previous := 0
+	for index, boundary := range boundaries {
+		if boundary <= previous {
+			continue
+		}
+		if err := writeAll(conn, data[previous:boundary]); err != nil {
+			return err
+		}
+		previous = boundary
+		if index < len(boundaries)-1 && previous < len(data) {
+			time.Sleep(time.Duration(8+rand.Intn(13)) * time.Millisecond)
+		}
+	}
+	if previous < len(data) {
+		return writeAll(conn, data[previous:])
+	}
+	return nil
+}
+
+func writeAll(conn corenet.Conn, data []byte) error {
+	for len(data) > 0 {
+		written, err := conn.Write(data)
+		if err != nil {
+			return err
+		}
+		if written <= 0 {
+			return io.ErrShortWrite
+		}
+		data = data[written:]
+	}
+	return nil
+}

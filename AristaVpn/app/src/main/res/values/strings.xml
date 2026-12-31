@@ -231,6 +231,8 @@
 
     <string name="title_pref_sniffing_enabled">Enable Sniffing</string>
     <string name="summary_pref_sniffing_enabled">Detect destination domains from traffic (enabled by default).</string>
+    <string name="title_pref_sni_bypass_enabled">Enable SNI Bypass</string>
+    <string name="summary_pref_sni_bypass_enabled">Automatically select the lowest-latency compatible TLS/TCP node in the selected subscription and split its TLS ClientHello. Reality, UDP/QUIC, ECH and nodes using the existing Fragment option are excluded. Reconnect after changing this setting.</string>
     <string name="title_pref_route_only_enabled">Enable routeOnly</string>
     <string name="summary_pref_route_only_enabled">Use the sniffed domain name for routing only, and keep the target address as the IP address.</string>
 
