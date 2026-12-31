@@ -193,7 +193,7 @@ object CoreOutboundBuilder {
         return outboundBean
     }
 
-    private fun toOutboundTrojan(profileItem: ProfileItem): OutboundBean? {
+    internal fun toOutboundTrojan(profileItem: ProfileItem): OutboundBean? {
         val outboundBean = createInitOutbound(EConfigType.TROJAN)
 
         outboundBean?.settings?.let { settings ->
@@ -204,12 +204,14 @@ object CoreOutboundBuilder {
             settings.level = AppConfig.DEFAULT_LEVEL
         }
 
+        // Trojan requires TLS; ignore legacy "security=none" URI metadata.
+        val tlsProfile = profileItem.copy(security = AppConfig.TLS)
         val sni = outboundBean?.streamSettings?.let {
-            populateTransportSettings(it, profileItem)
+            populateTransportSettings(it, tlsProfile)
         }
 
         outboundBean?.streamSettings?.let {
-            populateTlsSettings(it, profileItem, sni)
+            populateTlsSettings(it, tlsProfile, sni)
         }
 
         return outboundBean
@@ -305,10 +307,12 @@ object CoreOutboundBuilder {
         return outboundBean
     }
 
-    private fun toOutboundHysteria2(profileItem: ProfileItem): OutboundBean? {
+    internal fun toOutboundHysteria2(profileItem: ProfileItem): OutboundBean? {
         val outboundBean = createInitOutbound(EConfigType.HYSTERIA2) ?: return null
         profileItem.network = NetworkType.HYSTERIA.type
         profileItem.alpn = "h3"
+        // Hysteria 2 always uses TLS, irrespective of legacy URI security parameters.
+        val tlsProfile = profileItem.copy(security = AppConfig.TLS)
 
         outboundBean.settings?.let { server ->
             server.address = getServerAddress(profileItem)
@@ -317,11 +321,11 @@ object CoreOutboundBuilder {
         }
 
         val sni = outboundBean.streamSettings?.let {
-            populateTransportSettings(it, profileItem)
+            populateTransportSettings(it, tlsProfile)
         }
 
         outboundBean.streamSettings?.let {
-            populateTlsSettings(it, profileItem, sni)
+            populateTlsSettings(it, tlsProfile, sni)
         }
 
         return outboundBean
@@ -715,7 +719,6 @@ object CoreOutboundBuilder {
      */
     fun populateTlsSettings(streamSettings: OutboundBean.StreamSettingsBean, profileItem: ProfileItem, sniExt: String?) {
         val streamSecurity = profileItem.security.orEmpty()
-        val allowInsecure = profileItem.insecure == true && profileItem.pinnedCA256.isNullOrEmpty()
         val sni = if (profileItem.sni.isNullOrEmpty()) {
             when {
                 sniExt.isNotNullEmpty() && Utils.isDomainName(sniExt) -> sniExt
@@ -729,7 +732,6 @@ object CoreOutboundBuilder {
         streamSettings.security = streamSecurity.nullIfBlank()
         if (streamSettings.security == null) return
         val tlsSetting = OutboundBean.StreamSettingsBean.TlsSettingsBean(
-            allowInsecure = allowInsecure,
             serverName = sni.nullIfBlank(),
             fingerprint = profileItem.fingerPrint.nullIfBlank(),
             alpn = profileItem.alpn?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.takeIf { !it.isNullOrEmpty() },

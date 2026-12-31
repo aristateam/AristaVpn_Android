@@ -44,6 +44,15 @@ class TrojanFmtTest {
     }
 
     @Test
+    fun trojanAlwaysUsesTlsWhenUriRequestsNone() {
+        val profile = TrojanFmt.parse(
+            "trojan://password@trojan.example.com:443?security=none&type=tcp#Plain"
+        )
+
+        assertEquals(AppConfig.TLS, profile.security)
+    }
+
+    @Test
     fun trojanUriRoundTrip() {
         val original = ProfileItem.create(EConfigType.TROJAN).apply {
             server = "trojan.example.com"

@@ -33,7 +33,8 @@ object Hysteria2Fmt : FmtBase() {
 
             getItemFormQuery(config, queryParam)
 
-            config.security = queryParam["security"] ?: AppConfig.TLS
+            // Hysteria 2 requires TLS; imported "security=none" is not valid for this protocol.
+            config.security = AppConfig.TLS
             config.obfs = queryParam["obfs"]?.takeIf { !it.equals("none", ignoreCase = true) }
             config.obfsPassword = queryParam["obfs-password"]
             config.minPacketSize = queryParam["minPacketSize"]

@@ -32,6 +32,15 @@ class Hysteria2FmtTest {
     }
 
     @Test
+    fun hysteria2AlwaysUsesTlsWhenUriRequestsNone() {
+        val profile = Hysteria2Fmt.parse(
+            "hysteria2://test@example.com:443?security=none&sni=example.org#plain"
+        )
+
+        assertEquals(AppConfig.TLS, profile.security)
+    }
+
+    @Test
     fun omittedPortPreservesTlsParameters() {
         val profile = Hysteria2Fmt.parse(
             "hy2://test@example.com/?sni=example.org&insecure=0&pinSHA256=test-pin#example"
