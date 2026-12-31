@@ -524,3 +524,65 @@ func TestSniBypassSystemDialerLeavesIneligibleOutboundAndUdpUnchanged(t *testing
 		})
 	}
 }
+
+
+func TestXrayDialSystemUsesSniBypassForEligibleOutboundOnLocalTcpListener(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("net.Listen() error = %v", err)
+	}
+	defer listener.Close()
+
+	type acceptResult struct {
+		payload []byte
+		err     error
+	}
+	accepted := make(chan acceptResult, 1)
+	go func() {
+		serverConn, acceptErr := listener.Accept()
+		if acceptErr != nil {
+			accepted <- acceptResult{err: acceptErr}
+			return
+		}
+		defer serverConn.Close()
+		payload, readErr := io.ReadAll(serverConn)
+		accepted <- acceptResult{payload: payload, err: readErr}
+	}()
+
+	ConfigureSniBypass(true, `["sni-eligible"]`)
+	defer ConfigureSniBypass(false, "[]")
+
+	addr := listener.Addr().(*net.TCPAddr)
+	destination := corenet.TCPDestination(corenet.IPAddress(addr.IP), corenet.Port(addr.Port))
+	ctx := session.ContextWithOutbounds(context.Background(), []*session.Outbound{
+		{Tag: "sni-eligible"},
+	})
+
+	// Exercise Xray's public system-dial entry point. Package init installs
+	// sniBypassSystemDialer through internet.UseAlternativeSystemDialer.
+	clientConn, err := internet.DialSystem(ctx, destination, nil)
+	if err != nil {
+		t.Fatalf("internet.DialSystem() error = %v", err)
+	}
+
+	hello := testClientHello("example.com")
+	if written, writeErr := clientConn.Write(hello); writeErr != nil || written != len(hello) {
+		_ = clientConn.Close()
+		t.Fatalf("DialSystem connection Write() = (%d, %v), want (%d, nil)", written, writeErr, len(hello))
+	}
+	if err := clientConn.Close(); err != nil {
+		t.Fatalf("DialSystem connection Close() error = %v", err)
+	}
+
+	select {
+	case result := <-accepted:
+		if result.err != nil {
+			t.Fatalf("local TCP listener read error = %v", result.err)
+		}
+		if !bytes.Equal(result.payload, hello) {
+			t.Fatal("Xray DialSystem delivered bytes different from the original ClientHello")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for the local TCP listener to receive ClientHello")
+	}
+}
