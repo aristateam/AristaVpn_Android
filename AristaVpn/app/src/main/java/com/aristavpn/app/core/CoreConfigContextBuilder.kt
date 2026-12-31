@@ -64,6 +64,7 @@ object CoreConfigContextBuilder {
     private fun resolveSniBypassOutbound(guid: String, selected: ProfileItem): CoreConfigContext.ResolvedOutbound? {
         if (!MmkvManager.decodeSettingsBool(AppConfig.PREF_SNI_BYPASS_ENABLED, false)) return null
         if (selected.configType == EConfigType.CUSTOM || selected.configType == EConfigType.PROXYCHAIN) return null
+        if (!selected.browserDialerMode.isNullOrBlank()) return null
 
         val candidateEntries = if (selected.configType == EConfigType.POLICYGROUP) {
             resolvePolicyGroupEntries(ProfileEntry(guid, selected))
