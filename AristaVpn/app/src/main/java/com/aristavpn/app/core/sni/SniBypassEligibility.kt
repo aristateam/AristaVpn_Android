@@ -1,5 +1,6 @@
 package com.aristavpn.app.core.sni
 
+import com.aristavpn.app.AppConfig
 import com.aristavpn.app.dto.entities.ProfileEntry
 import com.aristavpn.app.dto.entities.ProfileItem
 import com.aristavpn.app.enums.EConfigType
