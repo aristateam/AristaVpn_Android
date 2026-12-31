@@ -13,6 +13,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -72,6 +75,38 @@ class SettingsActivity : BaseComponentActivity() {
             onModeHelpClicked = { viewModel.openModeHelp(this) },
             onSystemVpnSettingsClicked = { viewModel.openSystemVpnSettings(this) }
         )
+    }
+}
+
+
+@Composable
+private fun SettingsSectionCard(
+    title: String,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    content: @Composable Column.() -> Unit
+) {
+    Surface(
+        modifier = androidx.compose.ui.Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
+        tonalElevation = 1.dp
+    ) {
+        Column {
+            CollapsiblePreferenceGroupHeader(
+                title = title,
+                expanded = expanded,
+                onExpandedChange = onExpandedChange,
+                modifier = androidx.compose.ui.Modifier.padding(horizontal = 4.dp)
+            )
+            if (expanded) {
+                Column(modifier = androidx.compose.ui.Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp)) {
+                    content()
+                }
+            }
+        }
     }
 }
 
@@ -216,12 +251,11 @@ fun SettingsScreen(
                 .verticalScrollbar(scrollState)
                 .verticalScroll(scrollState)
         ) {
-            CollapsiblePreferenceGroupHeader(
+            SettingsSectionCard(
                 title = stringResource(R.string.title_ui_settings),
                 expanded = uiSettingsExpanded,
                 onExpandedChange = { uiSettingsExpanded = it }
-            )
-            if (uiSettingsExpanded) {
+            ) {
                 SettingsListItem(
                     title = stringResource(R.string.title_language),
                     entries = languageEntries,
@@ -232,14 +266,14 @@ fun SettingsScreen(
                         AppLocaleManager.setApplicationLanguage(it)
                     }
                 )
+            
             }
 
-            CollapsiblePreferenceGroupHeader(
+            SettingsSectionCard(
                 title = stringResource(R.string.title_vpn_settings),
                 expanded = vpnSettingsExpanded,
                 onExpandedChange = { vpnSettingsExpanded = it }
-            )
-            if (vpnSettingsExpanded) {
+            ) {
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_ipv6_enabled),
                     summary = stringResource(R.string.summary_pref_ipv6_enabled),
@@ -329,14 +363,14 @@ fun SettingsScreen(
                     keyboardNumber = true,
                     onValueChanged = { hevTunRwTimeout = it }
                 )
+            
             }
 
-            CollapsiblePreferenceGroupHeader(
+            SettingsSectionCard(
                 title = stringResource(R.string.title_core_settings),
                 expanded = coreSettingsExpanded,
                 onExpandedChange = { coreSettingsExpanded = it }
-            )
-            if (coreSettingsExpanded) {
+            ) {
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_sniffing_enabled),
                     summary = stringResource(R.string.summary_pref_sniffing_enabled),
@@ -485,14 +519,14 @@ fun SettingsScreen(
                     value = hysteriaPortHoppingInterval,
                     onValueChanged = { hysteriaPortHoppingInterval = it }
                 )
+            
             }
 
-            CollapsiblePreferenceGroupHeader(
+            SettingsSectionCard(
                 title = stringResource(R.string.title_mux_settings),
                 expanded = muxSettingsExpanded,
                 onExpandedChange = { muxSettingsExpanded = it }
-            )
-            if (muxSettingsExpanded) {
+            ) {
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_mux_enabled),
                     summary = stringResource(R.string.summary_pref_mux_enabled),
@@ -521,14 +555,14 @@ fun SettingsScreen(
                     enabled = mux && muxXudpConcurrencyInt >= 0,
                     onSelected = { muxXudpQuic = it }
                 )
+            
             }
 
-            CollapsiblePreferenceGroupHeader(
+            SettingsSectionCard(
                 title = stringResource(R.string.title_fragment_settings),
                 expanded = fragmentSettingsExpanded,
                 onExpandedChange = { fragmentSettingsExpanded = it }
-            )
-            if (fragmentSettingsExpanded) {
+            ) {
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_fragment_enabled),
                     checked = fragment,
@@ -561,14 +595,14 @@ fun SettingsScreen(
                     keyboardNumber = true,
                     onValueChanged = { fragmentMaxSplit = it }
                 )
+            
             }
 
-            CollapsiblePreferenceGroupHeader(
+            SettingsSectionCard(
                 title = stringResource(R.string.title_observatory_settings),
                 expanded = observatorySettingsExpanded,
                 onExpandedChange = { observatorySettingsExpanded = it }
-            )
-            if (observatorySettingsExpanded) {
+            ) {
                 SettingsEditItem(
                     title = stringResource(R.string.title_pref_observatory_least_ping_interval),
                     value = observatoryLeastPingInterval,
@@ -613,14 +647,14 @@ fun SettingsScreen(
                         }
                     }
                 )
+            
             }
 
-            CollapsiblePreferenceGroupHeader(
+            SettingsSectionCard(
                 title = stringResource(R.string.title_advanced),
                 expanded = advancedSettingsExpanded,
                 onExpandedChange = { advancedSettingsExpanded = it }
-            )
-            if (advancedSettingsExpanded) {
+            ) {
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_pref_is_booted),
                     summary = stringResource(R.string.summary_pref_is_booted),
@@ -669,14 +703,14 @@ fun SettingsScreen(
                     checked = autoSortAfterTest,
                     onCheckedChange = { autoSortAfterTest = it }
                 )
+            
             }
 
-            CollapsiblePreferenceGroupHeader(
+            SettingsSectionCard(
                 title = stringResource(R.string.title_mode_settings),
                 expanded = modeSettingsExpanded,
                 onExpandedChange = { modeSettingsExpanded = it }
-            )
-            if (modeSettingsExpanded) {
+            ) {
                 SettingsListItem(
                     title = stringResource(R.string.title_mode),
                     entries = modeEntries,
@@ -684,6 +718,7 @@ fun SettingsScreen(
                     selectedValue = mode,
                     onSelected = { mode = it }
                 )
+            
             }
 
             Spacer(modifier = Modifier.height(24.dp))
