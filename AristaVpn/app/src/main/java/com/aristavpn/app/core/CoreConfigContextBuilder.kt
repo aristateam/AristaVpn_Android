@@ -108,7 +108,7 @@ object CoreConfigContextBuilder {
         }
 
         val automaticGroup = ProfileItem.create(EConfigType.POLICYGROUP).apply {
-            remarks = "SNI Bypass Auto"
+            remarks = selected.remarks
             policyGroupTestOutbounds = true
             policyGroupSubscriptionId = selected.policyGroupSubscriptionId ?: selected.subscriptionId
             policyGroupFilter = ""
