@@ -53,33 +53,40 @@ object SniBypassEligibility {
         val network = profile.network?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: "tcp"
         if (network !in supportedNetworks) return false
 
-        val explicitSni = profile.sni
-            ?.takeIf { it.isNotBlank() }
-            ?.substringBefore(',')
+        val explicitSni = profile.sni?.takeIf { it.isNotEmpty() }
         if (explicitSni != null) return isValidServerName(explicitSni)
 
-        val transportSni = if (network == "grpc") profile.authority else profile.host
+        val transportSni = when {
+            network == "grpc" -> profile.authority
+            network == "h2" || network == "http" ||
+                (network == "tcp" && profile.headerType == AppConfig.HEADER_TYPE_HTTP) ->
+                profile.host
+                    ?.split(',')
+                    ?.map { it.trim() }
+                    ?.firstOrNull { it.isNotEmpty() }
+            else -> profile.host
+        }
         val derivedSni = transportSni
             ?.takeIf { it.isNotBlank() }
-            ?.substringBefore(',')
             ?.takeIf { isValidServerName(it) }
         return isValidServerName(derivedSni ?: profile.server)
     }
 
     fun isValidServerName(value: String?): Boolean {
-        val trimmed = value?.trim() ?: return false
-        if (trimmed.endsWith('.')) return false
-        val host = trimmed.lowercase()
-        if (host.isEmpty() || host.length > 253 || Utils.isPureIpAddress(host)) return false
+        val host = value ?: return false
+        if (host.isEmpty() || host.length > 253 || host != host.trim() ||
+            host.endsWith('.') || Utils.isPureIpAddress(host)
+        ) return false
+        if (!host.all {
+                it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '.' || it == '-'
+            }
+        ) return false
 
         return host.split('.').all { label ->
             label.isNotEmpty() &&
                 label.length <= 63 &&
                 label.first() != '-' &&
-                label.last() != '-' &&
-                label.all { character ->
-                    character in 'a'..'z' || character in '0'..'9' || character == '-'
-                }
+                label.last() != '-'
         }
     }
 }

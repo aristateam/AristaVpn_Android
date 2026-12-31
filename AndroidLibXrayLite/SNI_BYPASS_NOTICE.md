@@ -13,6 +13,10 @@ SystemDialer. The port preserves the upstream sharding behavior: 3–8 byte
 writes, 2–8 ms jitter, four bytes of padding after the SNI, TCP_NODELAY, and a
 100 ms pacing budget.
 
+TCP is a byte stream: TCP_NODELAY and multiple small Write calls reduce
+coalescing but cannot guarantee that the operating system or network offload
+will preserve those write boundaries as distinct wire segments.
+
 The standalone Android application, RelayService, RelayAndroidService,
 Engine, TargetPool, updater, tester, and UI are not included. AristaVpn already
 owns the Xray transport and VPN lifecycle; its existing leastPing Policy Group

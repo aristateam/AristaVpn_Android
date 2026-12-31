@@ -72,6 +72,9 @@ func (d *sniBypassSystemDialer) Dial(
 		return conn, nil
 	}
 	outbound := outbounds[len(outbounds)-1]
+	if outbound == nil {
+		return conn, nil
+	}
 	if _, eligible := configuration.tags[outbound.Tag]; !eligible {
 		return conn, nil
 	}
@@ -165,6 +168,12 @@ const (
 
 func locateClientHelloSni(data []byte) (int, clientHelloState) {
 	if len(data) == 0 {
+		return 0, clientHelloIncomplete
+	}
+	if data[0] != 22 || (len(data) >= 2 && data[1] != 3) || (len(data) >= 3 && data[2] > 4) {
+		return 0, clientHelloSkip
+	}
+	if len(data) < 5 {
 		return 0, clientHelloIncomplete
 	}
 
@@ -334,7 +343,7 @@ func clientHelloSniRange(handshake []byte) (int, int, clientHelloState) {
 }
 
 func validSni(name []byte) bool {
-	if len(name) == 0 || len(name) > 253 {
+	if len(name) == 0 || len(name) > 253 || corenet.ParseIP(string(name)) != nil {
 		return false
 	}
 	labelLength := 0

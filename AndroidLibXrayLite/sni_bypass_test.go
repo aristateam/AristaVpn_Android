@@ -181,6 +181,20 @@ func TestSniBypassBuffersClientHelloAcrossTlsRecordWrites(t *testing.T) {
 	}
 }
 
+func TestSniBypassPassesShortNonTlsWritesImmediately(t *testing.T) {
+	payload := []byte("GET")
+	underlying := &recordingConn{}
+	conn := &sniBypassConn{Conn: underlying}
+
+	written, err := conn.Write(payload)
+	if err != nil || written != len(payload) {
+		t.Fatalf("Write = (%d, %v)", written, err)
+	}
+	if !bytes.Equal(underlying.buffer.Bytes(), payload) {
+		t.Fatal("short non-TLS data was buffered instead of being passed through immediately")
+	}
+}
+
 func TestSniBypassPassesNonTlsDataUnchanged(t *testing.T) {
 	payload := []byte("plain tcp payload")
 	underlying := &recordingConn{}
@@ -212,6 +226,23 @@ func TestSniBypassPassesClientHelloWithoutSniUnchanged(t *testing.T) {
 	}
 	if len(underlying.writes) != 1 {
 		t.Fatalf("expected one unmodified write, got %d", len(underlying.writes))
+	}
+}
+
+func TestSniBypassPassesIpAddressSniUnchanged(t *testing.T) {
+	hello := testClientHello("192.0.2.1")
+	underlying := &recordingConn{}
+	conn := &sniBypassConn{Conn: underlying}
+
+	written, err := conn.Write(hello)
+	if err != nil || written != len(hello) {
+		t.Fatalf("Write = (%d, %v)", written, err)
+	}
+	if !bytes.Equal(underlying.buffer.Bytes(), hello) {
+		t.Fatal("ClientHello with IP-address SNI must pass through unchanged")
+	}
+	if len(underlying.writes) != 1 {
+		t.Fatalf("expected one unmodified IP-SNI write, got %d", len(underlying.writes))
 	}
 }
 
@@ -265,6 +296,25 @@ func TestSniBypassFlushesPendingBytesOnClose(t *testing.T) {
 	}
 	if !underlying.closed {
 		t.Fatal("underlying connection was not closed")
+	}
+}
+
+func TestSniBypassDisabledDoesNotWrap(t *testing.T) {
+	activeSniBypass.Store(&sniBypassConfiguration{
+		enabled: false,
+		tags:    map[string]struct{}{"proxy-proxy-1-node": {}},
+	})
+	defer activeSniBypass.Store(nil)
+
+	destination := corenet.TCPDestination(corenet.DomainAddress("example.com"), corenet.Port(443))
+	ctx := session.ContextWithOutbounds(context.Background(), []*session.Outbound{{Tag: "proxy-proxy-1-node"}})
+	dialer := &sniBypassSystemDialer{base: &recordingSystemDialer{conn: &recordingConn{}}}
+	conn, err := dialer.Dial(ctx, nil, destination, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := conn.(*sniBypassConn); ok {
+		t.Fatal("disabled SNI Bypass wrapped a connection")
 	}
 }
 

@@ -72,6 +72,42 @@ class SniBypassEligibilityTest {
     }
 
     @Test
+    fun rejectsCommaSeparatedExplicitSniBecauseXrayUsesItVerbatim() {
+        assertFalse(SniBypassEligibility.isCompatible(compatibleProfile().apply {
+            sni = "one.example.com,two.example.com"
+        }))
+    }
+
+    @Test
+    fun rejectsExplicitSniWithSurroundingWhitespace() {
+        assertFalse(SniBypassEligibility.isCompatible(compatibleProfile().apply {
+            sni = " edge.example.com "
+        }))
+    }
+
+    @Test
+    fun rejectsNonAsciiSniThatTheTcpParserCannotValidate() {
+        assertFalse(SniBypassEligibility.isCompatible(compatibleProfile().apply {
+            sni = "tést.example"
+        }))
+    }
+
+    @Test
+    fun usesTheFirstHostForHttpAndH2Transports() {
+        val h2 = compatibleProfile().apply {
+            network = "h2"
+            host = "one.example.com, two.example.com"
+        }
+        val tcpHttp = compatibleProfile().apply {
+            network = "tcp"
+            headerType = "http"
+            host = "one.example.com, two.example.com"
+        }
+        assertTrue(SniBypassEligibility.isCompatible(h2))
+        assertTrue(SniBypassEligibility.isCompatible(tcpHttp))
+    }
+
+    @Test
     fun rejectsReality() {
         val profile = compatibleProfile().apply { security = "reality" }
         assertFalse(SniBypassEligibility.isCompatible(profile))
