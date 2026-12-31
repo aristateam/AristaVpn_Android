@@ -20,7 +20,7 @@ import (
 const maxSniClientHelloSize = 65536
 
 type SocketProtector interface {
-	ProtectSocket(fd int) bool
+	ProtectSocket(fd int32) bool
 }
 
 type socketProtectorReference struct {
@@ -85,7 +85,7 @@ func protectSniBypassSocket(_ string, address string, raw syscall.RawConn) error
 
 	var protectErr error
 	if err := raw.Control(func(fd uintptr) {
-		if !reference.protector.ProtectSocket(int(fd)) {
+		if !reference.protector.ProtectSocket(int32(fd)) {
 			protectErr = fmt.Errorf("VpnService rejected protected socket to %s", address)
 		}
 	}); err != nil {
@@ -110,13 +110,14 @@ func (d *sniBypassSystemDialer) Dial(
 	}
 
 	configuration := activeSniBypass.Load()
-	outbound := session.OutboundFromContext(ctx)
+	outbounds := session.OutboundsFromContext(ctx)
 	if configuration == nil ||
 		!configuration.enabled ||
-		outbound == nil ||
+		len(outbounds) == 0 ||
 		destination.Network != corenet.Network_TCP {
 		return conn, nil
 	}
+	outbound := outbounds[len(outbounds)-1]
 	if _, eligible := configuration.tags[outbound.Tag]; !eligible {
 		return conn, nil
 	}

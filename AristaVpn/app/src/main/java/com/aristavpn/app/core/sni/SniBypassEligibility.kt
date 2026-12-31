@@ -24,6 +24,8 @@ object SniBypassEligibility {
 
     fun isCompatible(profile: ProfileItem, fragmentEnabled: Boolean = false): Boolean {
         if (fragmentEnabled || profile.configType !in supportedProtocols) return false
+        val port = profile.serverPort?.toIntOrNull() ?: return false
+        if (port !in 1..65535) return false
         if (!profile.security.equals("tls", ignoreCase = true)) return false
         if (!profile.flow.isNullOrBlank()) return false
         if (!profile.echConfigList.isNullOrBlank()) return false
@@ -45,7 +47,9 @@ object SniBypassEligibility {
     }
 
     fun isValidServerName(value: String?): Boolean {
-        val host = value?.trim()?.trimEnd('.')?.lowercase() ?: return false
+        val trimmed = value?.trim() ?: return false
+        if (trimmed.endsWith('.')) return false
+        val host = trimmed.lowercase()
         if (host.isEmpty() || host.length > 253 || Utils.isPureIpAddress(host)) return false
 
         return host.split('.').all { label ->

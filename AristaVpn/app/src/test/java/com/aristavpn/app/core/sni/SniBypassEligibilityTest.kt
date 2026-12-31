@@ -52,6 +52,13 @@ class SniBypassEligibilityTest {
     }
 
     @Test
+    fun rejectsInvalidPort() {
+        assertFalse(SniBypassEligibility.isCompatible(compatibleProfile().apply {
+            serverPort = "70000"
+        }))
+    }
+
+    @Test
     fun rejectsWhenExistingFragmentModeIsEnabled() {
         assertFalse(SniBypassEligibility.isCompatible(compatibleProfile(), fragmentEnabled = true))
     }

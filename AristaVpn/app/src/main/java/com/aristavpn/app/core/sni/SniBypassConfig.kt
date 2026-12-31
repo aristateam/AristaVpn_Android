@@ -23,6 +23,8 @@ object SniBypassConfig {
             val tag = outbound.stringValue("tag")?.takeIf { it.isNotBlank() } ?: return@forEach
             val protocol = outbound.stringValue("protocol")?.lowercase() ?: return@forEach
             if (protocol !in supportedProtocols) return@forEach
+            val settings = outbound.get("settings")?.takeIf { it.isJsonObject }?.asJsonObject
+            if (settings?.hasFlow() == true) return@forEach
 
             val stream = outbound.get("streamSettings")
                 ?.takeIf { it.isJsonObject }
@@ -50,6 +52,25 @@ object SniBypassConfig {
         val array = JsonArray()
         tags.forEach { array.add(it) }
         return array.toString()
+    }
+
+    private fun com.google.gson.JsonObject.hasFlow(): Boolean {
+        if (!stringValue("flow").isNullOrBlank()) return true
+        val vnext = get("vnext")?.takeIf { it.isJsonArray }?.asJsonArray ?: return false
+        return vnext.any { server ->
+            val users = server.takeIf { it.isJsonObject }
+                ?.asJsonObject
+                ?.get("users")
+                ?.takeIf { it.isJsonArray }
+                ?.asJsonArray
+                ?: return@any false
+            users.any { user ->
+                user.takeIf { it.isJsonObject }
+                    ?.asJsonObject
+                    ?.stringValue("flow")
+                    ?.isNotBlank() == true
+            }
+        }
     }
 
     private fun com.google.gson.JsonObject.stringValue(name: String): String? =

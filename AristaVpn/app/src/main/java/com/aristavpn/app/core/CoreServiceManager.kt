@@ -31,6 +31,7 @@ import com.aristavpn.app.service.DialerWebviewService
 import com.aristavpn.app.service.NetworkMonitor
 import com.aristavpn.app.core.sni.SniBypassConfig
 import com.aristavpn.app.util.LogUtil
+import com.aristavpn.app.util.JsonUtil
 import com.aristavpn.app.util.Utils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -145,7 +146,7 @@ object CoreServiceManager : SocketProtector {
         }
 
         val sniBypassEnabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_SNI_BYPASS_ENABLED, false)
-        val sniBypassTags = if (sniBypassEnabled) {
+        val sniBypassTags = if (sniBypassEnabled && config.browserDialerMode.isNullOrBlank()) {
             SniBypassConfig.collectEligibleOutboundTags(result.content)
         } else {
             emptyList()
@@ -155,7 +156,15 @@ object CoreServiceManager : SocketProtector {
             LogUtil.w(AppConfig.TAG, "SNI Bypass is enabled but no eligible Xray outbound was generated")
         }
 
-        currentConfig = config
+        val runtimeRemarks = runCatching {
+            JsonUtil.parseString(result.content)
+                ?.takeIf { it.isJsonObject }
+                ?.asJsonObject
+                ?.get("remarks")
+                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                ?.asString
+        }.getOrNull()
+        currentConfig = if (runtimeRemarks.isNullOrBlank()) config else config.copy(remarks = runtimeRemarks)
         var tunFd = vpnInterface?.fd ?: 0
         val dialerMode = BrowserDialerMode.from(config.browserDialerMode)
         val dialerAddr = if (dialerMode != null) {
@@ -214,6 +223,7 @@ object CoreServiceManager : SocketProtector {
         networkMonitor?.unregister()
         networkMonitor = null
         currentVpnInterface = null
+        coreController.configureSniBypass(false, "[]")
 
         if (isRunning()) {
             CoroutineScope(Dispatchers.IO).launch {
