@@ -7,7 +7,7 @@ data class SubscriptionItem(
     val addedTime: Long = System.currentTimeMillis(),
     var lastUpdated: Long = -1,
     var autoUpdate: Boolean = true,
-    var updateInterval: Long = 30
+    var updateInterval: Long = 30,
     var prevProfile: String? = null,
     var nextProfile: String? = null,
     var filter: String? = null,
