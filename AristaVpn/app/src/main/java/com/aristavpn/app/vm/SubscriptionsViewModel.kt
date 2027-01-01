@@ -14,6 +14,7 @@ import com.aristavpn.app.extension.moveItem
 import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.SettingsChangeManager
 import com.aristavpn.app.handler.SettingsManager
+import com.aristavpn.app.handler.SubscriptionUpdater
 import com.aristavpn.app.util.LogUtil
 import com.aristavpn.app.util.QRCodeDecoder
 import com.aristavpn.app.util.Utils
@@ -88,15 +89,25 @@ class SubscriptionsViewModel private constructor(application: Application, loadI
     fun enableAllSubscriptions() {
         var changed = false
         MmkvManager.decodeSubscriptions().forEach { subCache ->
-            if (subCache.subscription.url.isNotBlank() && !subCache.subscription.enabled) {
-                val enabledSubscription = subCache.subscription.copy(enabled = true)
-                MmkvManager.encodeSubscription(subCache.guid, enabledSubscription)
+            val subscription = subCache.subscription
+            if (subscription.url.isNotBlank() &&
+                (!subscription.enabled || !subscription.autoUpdate || subscription.updateInterval != 30L)
+            ) {
+                MmkvManager.encodeSubscription(
+                    subCache.guid,
+                    subscription.copy(
+                        enabled = true,
+                        autoUpdate = true,
+                        updateInterval = 30L
+                    )
+                )
                 changed = true
             }
         }
         if (changed) {
             SettingsChangeManager.makeSetupGroupTab()
         }
+        SubscriptionUpdater.sync(app)
         reload()
     }
 
