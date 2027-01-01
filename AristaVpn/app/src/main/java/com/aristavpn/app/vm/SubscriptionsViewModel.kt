@@ -87,7 +87,7 @@ class SubscriptionsViewModel private constructor(application: Application, loadI
     }
 
     fun enableAllSubscriptions() {
-        var changed = false
+        val changedSubIds = mutableListOf<String>()
         MmkvManager.decodeSubscriptions().forEach { subCache ->
             val subscription = subCache.subscription
             if (subscription.url.isNotBlank() &&
@@ -101,13 +101,14 @@ class SubscriptionsViewModel private constructor(application: Application, loadI
                         updateInterval = 30L
                     )
                 )
-                changed = true
+                changedSubIds.add(subCache.guid)
             }
         }
-        if (changed) {
+        if (changedSubIds.isNotEmpty()) {
             SettingsChangeManager.makeSetupGroupTab()
         }
         SubscriptionUpdater.sync(app)
+        changedSubIds.forEach { SubscriptionUpdater.refreshNow(app, it) }
         reload()
     }
 
