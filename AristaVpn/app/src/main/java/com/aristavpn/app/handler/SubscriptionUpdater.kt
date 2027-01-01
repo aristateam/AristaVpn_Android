@@ -18,15 +18,11 @@ import com.aristavpn.app.util.LogUtil
 import java.util.concurrent.TimeUnit
 
 internal fun shouldScheduleSubscriptionAutoUpdate(
-    subscriptionId: String,
-    selectedSubscriptionId: String,
+    enabled: Boolean,
     autoUpdate: Boolean,
     url: String,
 ): Boolean =
-    selectedSubscriptionId.isNotBlank() &&
-        subscriptionId == selectedSubscriptionId &&
-        autoUpdate &&
-        url.isNotEmpty()
+    enabled && autoUpdate && url.isNotBlank()
 
 object SubscriptionUpdater {
 
@@ -114,11 +110,8 @@ object SubscriptionUpdater {
             return
         }
         val rw = RemoteWorkManager.getInstance(context)
-        val selectedSubscriptionId =
-            MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
         if (!shouldScheduleSubscriptionAutoUpdate(
-                subscriptionId = subId,
-                selectedSubscriptionId = selectedSubscriptionId,
+                enabled = subItem.enabled,
                 autoUpdate = subItem.autoUpdate,
                 url = subItem.url
             )
@@ -317,12 +310,9 @@ object SubscriptionUpdater {
                 return Result.success()
             }
 
-            val selectedSubscriptionId =
-                MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
             val subscription = MmkvManager.decodeSubscription(subId)
             if (!shouldScheduleSubscriptionAutoUpdate(
-                    subscriptionId = subId,
-                    selectedSubscriptionId = selectedSubscriptionId,
+                    enabled = subscription?.enabled == true,
                     autoUpdate = subscription?.autoUpdate == true,
                     url = subscription?.url.orEmpty()
                 )
@@ -342,9 +332,7 @@ object SubscriptionUpdater {
                 SubscriptionUpdateMessage(
                     AppConfig.MSG_SUB_UPDATE_START,
                     true,
-                    listOf(subId),
-                    selectedOnly = true,
-                    selectFirstSortedNode = true
+                    listOf(subId)
                 )
             )
 
