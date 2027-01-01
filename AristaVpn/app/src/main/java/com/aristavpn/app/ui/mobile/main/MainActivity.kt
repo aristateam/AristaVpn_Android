@@ -1,31 +1,23 @@
 package com.aristavpn.app.ui.mobile.main
 
-import android.content.BroadcastReceiver
 import android.content.Intent
-import android.content.IntentFilter
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import com.aristavpn.app.AppConfig
 import com.aristavpn.app.R
 import com.aristavpn.app.core.LauncherManager
-import com.aristavpn.app.dto.SubscriptionUpdateMessage
 import com.aristavpn.app.dto.entities.ProfileItem
 import com.aristavpn.app.enums.EConfigType
 import com.aristavpn.app.enums.PermissionType
 import com.aristavpn.app.extension.toast
-import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.SettingsChangeManager
 import com.aristavpn.app.handler.SettingsManager
-import com.aristavpn.app.helper.MessageHelper
 import com.aristavpn.app.helper.QRCodeScanContract
 import com.aristavpn.app.ui.mobile.AboutActivity
 import com.aristavpn.app.ui.mobile.LogcatActivity
@@ -63,13 +55,9 @@ open class MainActivity : HelperBaseComponentActivity() {
         if (text != null) mainViewModel.onAction(MainAction.ImportBatchConfig(text))
     }
 
-    private val startPreparationHandler = Handler(Looper.getMainLooper())
-    private var pendingStartReceiver: BroadcastReceiver? = null
-    private var pendingStartTimeout: Runnable? = null
-
     private val requestVpnPermission =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-            if (it.resultCode == RESULT_OK) prepareSelectedSubscriptionThenStart()
+            if (it.resultCode == RESULT_OK) startV2Ray()
         }
 
     private val profileEditorLauncher =
@@ -150,9 +138,8 @@ open class MainActivity : HelperBaseComponentActivity() {
             }
 
             is MainAction.SelectGroup -> {
-                // A subscription selection is a hard stop boundary: cancel pending starts,
-                // proxy tests, and the VPN service before changing the selected group.
-                cancelPendingStartPreparation()
+                // A subscription selection is a hard stop boundary: cancel proxy tests
+                // and the VPN service before changing the selected group.
                 mainViewModel.cancelAllPing()
                 LauncherManager.stopService(this)
                 mainViewModel.onAction(action)
@@ -186,89 +173,11 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     private fun requestServiceStart() {
         if (!SettingsManager.isVpnMode()) {
-            prepareSelectedSubscriptionThenStart()
-            return
-        }
-        val intent = VpnService.prepare(this)
-        if (intent == null) prepareSelectedSubscriptionThenStart()
-        else requestVpnPermission.launch(intent)
-    }
-
-    private fun prepareSelectedSubscriptionThenStart() {
-        if (pendingStartReceiver != null) return
-
-        val subscriptionId = mainViewModel.uiState.value.selectedGroupId
-        if (subscriptionId.isBlank()) {
             startV2Ray()
             return
         }
-
-        val subscription = MmkvManager.decodeSubscription(subscriptionId)
-        if (subscription == null || !subscription.enabled || subscription.url.isBlank()) {
-            toast(R.string.toast_config_file_invalid)
-            return
-        }
-
-        val requestId = java.util.UUID.randomUUID().toString()
-
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: android.content.Context?, intent: Intent?) {
-                val receivedIntent = intent ?: return
-                if (receivedIntent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID) != requestId) return
-
-                cancelPendingStartPreparation()
-                if (mainViewModel.uiState.value.selectedGroupId != subscriptionId) return
-                if (receivedIntent.getStringExtra("content") != subscriptionId) {
-                    toast(R.string.toast_failure)
-                    return
-                }
-
-                // The subscription service has already persisted the exact first GUID
-                // after Real Delay and sorting completed. Do not select or rank again here.
-                mainViewModel.refreshSelectedGuid()
-                if (mainViewModel.uiState.value.selectedGuid.isNullOrBlank()) {
-                    toast(R.string.toast_config_file_invalid)
-                    return
-                }
-                startV2Ray()
-            }
-        }
-
-        pendingStartReceiver = receiver
-        ContextCompat.registerReceiver(
-            this,
-            receiver,
-            IntentFilter(AppConfig.BROADCAST_ACTION_ACTIVITY),
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
-
-        val timeout = Runnable {
-            cancelPendingStartPreparation()
-            toast(R.string.toast_failure)
-        }
-        pendingStartTimeout = timeout
-        startPreparationHandler.postDelayed(timeout, 15 * 60 * 1000L)
-
-        MessageHelper.sendMsg2SubscriptionService(
-            this,
-            SubscriptionUpdateMessage(
-                key = AppConfig.MSG_SUB_UPDATE_START,
-                forcedUpdate = false,
-                subIds = listOf(subscriptionId),
-                requestId = requestId,
-                selectedOnly = true,
-                selectFirstSortedNode = true
-            )
-        )
-    }
-
-    private fun cancelPendingStartPreparation() {
-        pendingStartTimeout?.let(startPreparationHandler::removeCallbacks)
-        pendingStartTimeout = null
-        pendingStartReceiver?.let { receiver ->
-            runCatching { unregisterReceiver(receiver) }
-        }
-        pendingStartReceiver = null
+        val intent = VpnService.prepare(this)
+        if (intent == null) startV2Ray() else requestVpnPermission.launch(intent)
     }
 
     private fun handleLayoutTestClick() {
@@ -355,11 +264,6 @@ open class MainActivity : HelperBaseComponentActivity() {
             mainViewModel.updateSelectedGuid(guid)
             LauncherManager.restartService(this)
         }
-    }
-
-    override fun onDestroy() {
-        cancelPendingStartPreparation()
-        super.onDestroy()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
