@@ -31,9 +31,7 @@ object SubscriptionUpdater {
     // -------------------------------------------------------------------------
 
     /**
-     * Reconcile periodic work against the currently selected subscription.
-     * Any previously scheduled work for a non-selected subscription is cancelled.
-     * Startup/boot callers keep the selected subscription's existing schedule.
+     * Reconcile periodic work for every enabled subscription with automatic updates enabled.
      */
     fun sync(
         context: Context = AristaVpnApplication.application,
@@ -121,12 +119,11 @@ object SubscriptionUpdater {
                 !subItem.enabled -> "subscription is disabled"
                 !subItem.autoUpdate -> "automatic subscription update is disabled"
                 subItem.url.isBlank() -> "subscription URL is empty"
-                selectedSubscriptionId != subId -> "subscription is not currently selected"
                 else -> "subscription does not meet scheduling requirements"
             }
             LogUtil.w(
                 AppConfig.TAG,
-                "SubscriptionUpdater.scheduleOne: 30-minute auto-update NOT SCHEDULED sub=${subItem.remarks} subId=$subId reason=$reason"
+                "SubscriptionUpdater.scheduleOne: automatic update NOT SCHEDULED sub=${subItem.remarks} subId=$subId reason=$reason"
             )
             return
         }
@@ -222,8 +219,7 @@ object SubscriptionUpdater {
      * is stopped before the new subscription is submitted; no VPN start/stop action is issued.
      */
     fun onSelectedSubscriptionChanged(context: Context = AristaVpnApplication.application, subId: String) {
-        // Keep the legacy 15-minute experimental cycle disabled. Reconcile only the
-        // standard auto-update task for the newly selected subscription.
+        // Keep the legacy 15-minute experimental cycle disabled and reconcile all subscription tasks.
         disableSelectedCycle(context)
         sync(context)
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: auto-update selection changed to $subId")
@@ -320,7 +316,7 @@ object SubscriptionUpdater {
                 cancelOne(applicationContext, subId)
                 LogUtil.i(
                     AppConfig.TAG,
-                    "SubscriptionUpdater: skipped stale/non-selected worker for $subId"
+                    "SubscriptionUpdater: skipped disabled or non-auto-update subscription for $subId"
                 )
                 return Result.success()
             }
