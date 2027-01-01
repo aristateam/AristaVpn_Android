@@ -6,6 +6,7 @@ on:
       - main
       - fix/independent-best-node-selection
       - fix-auto-subscription-notification-refresh
+      - feature/enable-all-subscription-updates
   workflow_dispatch:
     inputs:
       release_tag:

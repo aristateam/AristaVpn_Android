@@ -15,6 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,7 +87,10 @@ class SubSettingActivity : BaseComponentActivity() {
             isLoading = isLoading,
             onBackClick = { finish() },
             onAddClick = { startActivity(Intent(this, SubEditActivity::class.java)) },
-            onSubUpdate = { subId -> viewModel.updateSubscriptionsOnly(subId) },
+            onSubUpdate = { subId ->
+                viewModel.enableAllSubscriptions()
+                viewModel.updateSubscriptionsOnly(subId)
+            },
             onEditSub = { subId ->
                 startActivity(Intent(this, SubEditActivity::class.java).putExtra("subId", subId))
             },
@@ -93,7 +102,7 @@ class SubSettingActivity : BaseComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.reload()
+        viewModel.enableAllSubscriptions()
     }
 
     private fun removeSub(subId: String) {
@@ -226,10 +235,20 @@ fun SubSettingScreen(
                                 ) {
                                     Row {
                                         if (subCache.subscription.url.isNotEmpty()) {
+                                            val refreshRotation by rememberInfiniteTransition().animateFloat(
+                                                initialValue = 0f,
+                                                targetValue = 360f,
+                                                animationSpec = infiniteRepeatable(
+                                                    animation = tween(durationMillis = 1000, easing = LinearEasing)
+                                                )
+                                            )
                                             IconButton(onClick = { onSubUpdate(subCache.guid) }) {
                                                 Icon(
                                                     painter = painterResource(R.drawable.ic_refresh_24dp),
-                                                    contentDescription = stringResource(R.string.title_sub_update)
+                                                    contentDescription = stringResource(R.string.title_sub_update),
+                                                    modifier = Modifier.rotate(
+                                                        if (subCache.subscription.enabled && subCache.subscription.autoUpdate) refreshRotation else 0f
+                                                    )
                                                 )
                                             }
                                             IconButton(onClick = {

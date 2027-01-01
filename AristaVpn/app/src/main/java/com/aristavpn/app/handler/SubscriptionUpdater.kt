@@ -5,6 +5,8 @@ import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkerParameters
@@ -18,15 +20,11 @@ import com.aristavpn.app.util.LogUtil
 import java.util.concurrent.TimeUnit
 
 internal fun shouldScheduleSubscriptionAutoUpdate(
-    subscriptionId: String,
-    selectedSubscriptionId: String,
+    enabled: Boolean,
     autoUpdate: Boolean,
     url: String,
 ): Boolean =
-    selectedSubscriptionId.isNotBlank() &&
-        subscriptionId == selectedSubscriptionId &&
-        autoUpdate &&
-        url.isNotEmpty()
+    enabled && autoUpdate && url.isNotBlank()
 
 object SubscriptionUpdater {
 
@@ -35,9 +33,7 @@ object SubscriptionUpdater {
     // -------------------------------------------------------------------------
 
     /**
-     * Reconcile periodic work against the currently selected subscription.
-     * Any previously scheduled work for a non-selected subscription is cancelled.
-     * Startup/boot callers keep the selected subscription's existing schedule.
+     * Reconcile periodic work for every enabled subscription with automatic updates enabled.
      */
     fun sync(
         context: Context = AristaVpnApplication.application,
@@ -56,6 +52,11 @@ object SubscriptionUpdater {
                 subId = sub.guid,
                 existingWorkPolicy = existingWorkPolicy
             )
+            if (sub.subscription.enabled && sub.subscription.autoUpdate &&
+                sub.subscription.url.isNotBlank() && sub.subscription.lastUpdated <= 0L
+            ) {
+                refreshNow(context, sub.guid)
+            }
         }
         LogUtil.i(
             AppConfig.TAG,
@@ -72,6 +73,27 @@ object SubscriptionUpdater {
             context = context,
             subId = subId,
             existingWorkPolicy = ExistingPeriodicWorkPolicy.REPLACE
+        )
+    }
+
+    fun refreshNow(context: Context = AristaVpnApplication.application, subId: String) {
+        val subscription = MmkvManager.decodeSubscription(subId) ?: return
+        if (!subscription.enabled || !subscription.autoUpdate || subscription.url.isBlank()) return
+
+        val request = OneTimeWorkRequestBuilder<UpdateTask>()
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+            )
+            .setInputData(workDataOf(KEY_SUB_ID to subId))
+            .addTag(AppConfig.SUBSCRIPTION_UPDATE_TASK_NAME)
+            .build()
+
+        RemoteWorkManager.getInstance(context).enqueueUniqueWork(
+            "${taskName(subId)}_immediate",
+            ExistingWorkPolicy.KEEP,
+            request
         )
     }
 
@@ -114,11 +136,8 @@ object SubscriptionUpdater {
             return
         }
         val rw = RemoteWorkManager.getInstance(context)
-        val selectedSubscriptionId =
-            MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
         if (!shouldScheduleSubscriptionAutoUpdate(
-                subscriptionId = subId,
-                selectedSubscriptionId = selectedSubscriptionId,
+                enabled = subItem.enabled,
                 autoUpdate = subItem.autoUpdate,
                 url = subItem.url
             )
@@ -128,12 +147,11 @@ object SubscriptionUpdater {
                 !subItem.enabled -> "subscription is disabled"
                 !subItem.autoUpdate -> "automatic subscription update is disabled"
                 subItem.url.isBlank() -> "subscription URL is empty"
-                selectedSubscriptionId != subId -> "subscription is not currently selected"
                 else -> "subscription does not meet scheduling requirements"
             }
             LogUtil.w(
                 AppConfig.TAG,
-                "SubscriptionUpdater.scheduleOne: 30-minute auto-update NOT SCHEDULED sub=${subItem.remarks} subId=$subId reason=$reason"
+                "SubscriptionUpdater.scheduleOne: automatic update NOT SCHEDULED sub=${subItem.remarks} subId=$subId reason=$reason"
             )
             return
         }
@@ -229,8 +247,7 @@ object SubscriptionUpdater {
      * is stopped before the new subscription is submitted; no VPN start/stop action is issued.
      */
     fun onSelectedSubscriptionChanged(context: Context = AristaVpnApplication.application, subId: String) {
-        // Keep the legacy 15-minute experimental cycle disabled. Reconcile only the
-        // standard auto-update task for the newly selected subscription.
+        // Keep the legacy 15-minute experimental cycle disabled and reconcile all subscription tasks.
         disableSelectedCycle(context)
         sync(context)
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdater: auto-update selection changed to $subId")
@@ -317,12 +334,9 @@ object SubscriptionUpdater {
                 return Result.success()
             }
 
-            val selectedSubscriptionId =
-                MmkvManager.decodeSettingsString(AppConfig.CACHE_SUBSCRIPTION_ID, "").orEmpty()
             val subscription = MmkvManager.decodeSubscription(subId)
             if (!shouldScheduleSubscriptionAutoUpdate(
-                    subscriptionId = subId,
-                    selectedSubscriptionId = selectedSubscriptionId,
+                    enabled = subscription?.enabled == true,
                     autoUpdate = subscription?.autoUpdate == true,
                     url = subscription?.url.orEmpty()
                 )
@@ -330,21 +344,17 @@ object SubscriptionUpdater {
                 cancelOne(applicationContext, subId)
                 LogUtil.i(
                     AppConfig.TAG,
-                    "SubscriptionUpdater: skipped stale/non-selected worker for $subId"
+                    "SubscriptionUpdater: skipped disabled or non-auto-update subscription for $subId"
                 )
                 return Result.success()
             }
-
-            updateLastUpdatedAndReschedule(applicationContext, subId)
 
             MessageHelper.sendMsg2SubscriptionService(
                 applicationContext,
                 SubscriptionUpdateMessage(
                     AppConfig.MSG_SUB_UPDATE_START,
                     true,
-                    listOf(subId),
-                    selectedOnly = true,
-                    selectFirstSortedNode = true
+                    listOf(subId)
                 )
             )
 

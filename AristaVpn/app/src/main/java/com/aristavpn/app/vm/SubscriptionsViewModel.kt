@@ -14,6 +14,7 @@ import com.aristavpn.app.extension.moveItem
 import com.aristavpn.app.handler.MmkvManager
 import com.aristavpn.app.handler.SettingsChangeManager
 import com.aristavpn.app.handler.SettingsManager
+import com.aristavpn.app.handler.SubscriptionUpdater
 import com.aristavpn.app.util.LogUtil
 import com.aristavpn.app.util.QRCodeDecoder
 import com.aristavpn.app.util.Utils
@@ -83,6 +84,32 @@ class SubscriptionsViewModel private constructor(application: Application, loadI
         subscriptions.clear()
         subscriptions.addAll(MmkvManager.decodeSubscriptions())
         _subsFlow.value = subscriptions.toList()
+    }
+
+    fun enableAllSubscriptions() {
+        val changedSubIds = mutableListOf<String>()
+        MmkvManager.decodeSubscriptions().forEach { subCache ->
+            val subscription = subCache.subscription
+            if (subscription.url.isNotBlank() &&
+                (!subscription.enabled || !subscription.autoUpdate || subscription.updateInterval != 30L)
+            ) {
+                MmkvManager.encodeSubscription(
+                    subCache.guid,
+                    subscription.copy(
+                        enabled = true,
+                        autoUpdate = true,
+                        updateInterval = 30L
+                    )
+                )
+                changedSubIds.add(subCache.guid)
+            }
+        }
+        if (changedSubIds.isNotEmpty()) {
+            SettingsChangeManager.makeSetupGroupTab()
+        }
+        SubscriptionUpdater.sync(app)
+        changedSubIds.forEach { SubscriptionUpdater.refreshNow(app, it) }
+        reload()
     }
 
     fun remove(subId: String): Boolean {

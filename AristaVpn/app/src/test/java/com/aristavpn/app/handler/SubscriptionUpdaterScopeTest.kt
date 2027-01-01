@@ -7,11 +7,10 @@ import org.junit.jupiter.api.Test
 class SubscriptionUpdaterScopeTest {
 
     @Test
-    fun schedulesAutoUpdateForTheSelectedSubscription() {
+    fun schedulesAutoUpdateForEveryEnabledSubscription() {
         assertTrue(
             shouldScheduleSubscriptionAutoUpdate(
-                subscriptionId = "subscription-a",
-                selectedSubscriptionId = "subscription-a",
+                enabled = true,
                 autoUpdate = true,
                 url = "https://example.com/subscription.txt",
             )
@@ -19,11 +18,10 @@ class SubscriptionUpdaterScopeTest {
     }
 
     @Test
-    fun rejectsAutoUpdateForANonSelectedSubscription() {
-        assertFalse(
+    fun doesNotRequireTheSubscriptionToBeSelected() {
+        assertTrue(
             shouldScheduleSubscriptionAutoUpdate(
-                subscriptionId = "subscription-a",
-                selectedSubscriptionId = "subscription-b",
+                enabled = true,
                 autoUpdate = true,
                 url = "https://example.com/subscription.txt",
             )
@@ -31,11 +29,10 @@ class SubscriptionUpdaterScopeTest {
     }
 
     @Test
-    fun rejectsSchedulingWhenThereIsNoSelectedSubscription() {
+    fun rejectsDisabledSubscriptions() {
         assertFalse(
             shouldScheduleSubscriptionAutoUpdate(
-                subscriptionId = "subscription-a",
-                selectedSubscriptionId = "",
+                enabled = false,
                 autoUpdate = true,
                 url = "https://example.com/subscription.txt",
             )
@@ -46,8 +43,7 @@ class SubscriptionUpdaterScopeTest {
     fun respectsTheAutoUpdateSetting() {
         assertFalse(
             shouldScheduleSubscriptionAutoUpdate(
-                subscriptionId = "subscription-a",
-                selectedSubscriptionId = "subscription-a",
+                enabled = true,
                 autoUpdate = false,
                 url = "https://example.com/subscription.txt",
             )
@@ -58,8 +54,7 @@ class SubscriptionUpdaterScopeTest {
     fun rejectsSubscriptionsWithoutAUrl() {
         assertFalse(
             shouldScheduleSubscriptionAutoUpdate(
-                subscriptionId = "subscription-a",
-                selectedSubscriptionId = "subscription-a",
+                enabled = true,
                 autoUpdate = true,
                 url = "",
             )

@@ -210,38 +210,15 @@ class SubscriptionUpdateService : Service() {
         if (forcedUpdate || MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, true)) {
             LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: START stage=Update subscription sub=${subItem.remarks} subId=$subId")
             val updateResult = AristaVpnConfigManager.updateConfigViaSub(sub)
+            if (updateResult.successCount > 0) {
+                SubscriptionUpdater.syncOne(this, subId)
+            }
             LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: FINISH stage=Update subscription sub=${subItem.remarks} subId=$subId configs=${updateResult.configCount} success=${updateResult.successCount} failures=${updateResult.failureCount} skipped=${updateResult.skipCount}")
         } else {
             LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: SKIPPED stage=Update subscription sub=${subItem.remarks} reason=setting is OFF")
         }
 
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_TEST_AFTER_UPDATE_SUBSCRIPTION, true)) {
-            LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: START stage=Real Delay test sub=${subItem.remarks} subId=$subId")
-            testSubscriptionServers(sub)
-
-            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_REMOVE_INVALID_AFTER_TEST, false)) {
-                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: START stage=remove invalid configs sub=${subItem.remarks} subId=$subId")
-                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: removing invalid servers for ${subItem.remarks}")
-                showNotification(
-                    context = this,
-                    titleResId = R.string.title_del_invalid_config,
-                    content = subItem.remarks
-                )
-                AristaVpnConfigManager.removeInvalidServer(subId)
-                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: FINISH stage=remove invalid configs sub=${subItem.remarks} subId=$subId")
-            }
-            if (MmkvManager.decodeSettingsBool(AppConfig.PREF_AUTO_SORT_AFTER_TEST, true)) {
-                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: START stage=auto sort sub=${subItem.remarks} subId=$subId")
-                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: sorting servers for ${subItem.remarks}")
-                showNotification(
-                    context = this,
-                    titleResId = R.string.title_sort_by_test_results,
-                    content = subItem.remarks
-                )
-                AristaVpnConfigManager.sortByTestResultsForSub(subId)
-                LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: FINISH stage=auto sort sub=${subItem.remarks} subId=$subId")
-            }
-        }
+        LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: Real Delay tests, auto-sort and invalid-config removal are disabled")
 
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: FINISHED sub=${subItem.remarks} subId=$subId")
         LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService: Finished ${subItem.remarks}")
