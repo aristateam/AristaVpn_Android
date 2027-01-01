@@ -81,7 +81,10 @@ class SubSettingActivity : BaseComponentActivity() {
             isLoading = isLoading,
             onBackClick = { finish() },
             onAddClick = { startActivity(Intent(this, SubEditActivity::class.java)) },
-            onSubUpdate = { subId -> viewModel.updateSubscriptionsOnly(subId) },
+            onSubUpdate = { subId ->
+                viewModel.enableAllSubscriptions()
+                viewModel.updateSubscriptionsOnly(subId)
+            },
             onEditSub = { subId ->
                 startActivity(Intent(this, SubEditActivity::class.java).putExtra("subId", subId))
             },
@@ -93,7 +96,7 @@ class SubSettingActivity : BaseComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        viewModel.reload()
+        viewModel.enableAllSubscriptions()
     }
 
     private fun removeSub(subId: String) {
