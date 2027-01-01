@@ -54,8 +54,17 @@ class SubEditViewModel(application: Application) : BaseViewModel(application) {
     fun saveSubscription(editSubId: String, subItem: SubscriptionItem) {
         if (TextUtils.isEmpty(subItem.remarks) || subItem.invalidSettings() != null) return
 
-        MmkvManager.encodeSubscription(editSubId, subItem)
-        SubscriptionUpdater.syncOne(subId = editSubId)
+        val subId = editSubId.ifBlank { Utils.getUuid() }
+        if (subItem.url.isNotBlank()) {
+            subItem.enabled = true
+            subItem.autoUpdate = true
+            subItem.updateInterval = 30L
+        }
+        MmkvManager.encodeSubscription(subId, subItem)
+        SubscriptionUpdater.syncOne(subId = subId)
+        if (subItem.url.isNotBlank()) {
+            SubscriptionUpdater.refreshNow(subId = subId)
+        }
         SettingsChangeManager.makeSetupGroupTab()
         toastSuccess(R.string.toast_success)
         viewModelScope.launch {
