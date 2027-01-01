@@ -210,6 +210,9 @@ class SubscriptionUpdateService : Service() {
         if (forcedUpdate || MmkvManager.decodeSettingsBool(AppConfig.PREF_UPDATE_SUBSCRIPTION, true)) {
             LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: START stage=Update subscription sub=${subItem.remarks} subId=$subId")
             val updateResult = AristaVpnConfigManager.updateConfigViaSub(sub)
+            if (updateResult.successCount > 0) {
+                SubscriptionUpdater.syncOne(this, subId)
+            }
             LogUtil.i(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: FINISH stage=Update subscription sub=${subItem.remarks} subId=$subId configs=${updateResult.configCount} success=${updateResult.successCount} failures=${updateResult.failureCount} skipped=${updateResult.skipCount}")
         } else {
             LogUtil.w(AppConfig.TAG, "SubscriptionUpdateService.updateSingle: SKIPPED stage=Update subscription sub=${subItem.remarks} reason=setting is OFF")
