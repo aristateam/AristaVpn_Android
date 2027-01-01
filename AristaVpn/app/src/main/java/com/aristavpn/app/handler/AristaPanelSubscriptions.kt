@@ -134,6 +134,21 @@ internal object AristaPanelSubscriptions {
                 MmkvManager.encodeSubscription(seed.id, existing)
             }
         }
+        MmkvManager.decodeSubscriptions().forEach { subCache ->
+            val subscription = subCache.subscription
+            if (subscription.url.isNotBlank() &&
+                (!subscription.enabled || !subscription.autoUpdate || subscription.updateInterval != UPDATE_INTERVAL_MINUTES)
+            ) {
+                MmkvManager.encodeSubscription(
+                    subCache.guid,
+                    subscription.copy(
+                        enabled = true,
+                        autoUpdate = true,
+                        updateInterval = UPDATE_INTERVAL_MINUTES,
+                    )
+                )
+            }
+        }
         MmkvManager.encodeSettings(INSTALLED_KEY, true)
     }
 }
