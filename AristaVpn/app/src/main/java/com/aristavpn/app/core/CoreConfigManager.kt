@@ -85,25 +85,6 @@ object CoreConfigManager {
         }
     }
 
-    private fun applyAdaptiveRuntimeSettings(json: JsonObject) {
-        val remarks = json.get("remarks")?.takeIf { it.isJsonPrimitive }?.asString
-        if (remarks != "Arista_Panel") return
-
-        val observatory = json.get("observatory")?.takeIf { it.isJsonObject }?.asJsonObject ?: return
-        val selectors = observatory.get("subjectSelector")?.takeIf { it.isJsonArray }?.asJsonArray ?: return
-        if (selectors.none { it.isJsonPrimitive && it.asString.startsWith("proxy-") }) return
-
-        val probeUrl = MmkvManager.decodeSettingsString(AppConfig.PREF_DELAY_TEST_URL)
-            ?.takeIf { it.isNotBlank() }
-            ?: AppConfig.DELAY_TEST_URL
-        observatory.addProperty("probeUrl", probeUrl)
-        observatory.addProperty(
-            "probeInterval",
-            decodeObservatoryDuration(AppConfig.PREF_OBSERVATORY_LEAST_PING_INTERVAL, "30s")
-        )
-        observatory.addProperty("enableConcurrency", true)
-    }
-
     /**
      * Build configuration for custom profiles.
      */
@@ -118,8 +99,6 @@ object CoreConfigManager {
         val result = ConfigResult(true, configContext.guid, raw)
 
         val json = JsonUtil.parseString(raw)?.takeIf { it.isJsonObject }?.asJsonObject ?: return result
-
-        applyAdaptiveRuntimeSettings(json)
 
         // Inject or remove traffic statistics configuration based on user preference
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) == true) {
