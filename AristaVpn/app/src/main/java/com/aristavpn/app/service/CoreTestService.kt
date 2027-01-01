@@ -111,9 +111,11 @@ class CoreTestService : Service() {
         }
 
         when (message.key) {
-            AppConfig.MSG_MEASURE_CONFIG_START -> handleMeasureStart(
-                message, startId, intent.getStringExtra(MessageHelper.EXTRA_REQUEST_ID).orEmpty()
-            )
+            AppConfig.MSG_MEASURE_CONFIG_START -> {
+                LogUtil.i(AppConfig.TAG, "CoreTestService: Real Delay and TCP tests are disabled")
+                NotificationHelper.stopForeground(this)
+                stopSelf(startId)
+            }
 
             AppConfig.MSG_MEASURE_CONFIG_CANCEL -> handleMeasureCancel()
             else -> {
