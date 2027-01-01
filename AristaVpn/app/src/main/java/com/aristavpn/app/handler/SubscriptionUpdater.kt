@@ -5,6 +5,8 @@ import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkerParameters
@@ -50,6 +52,11 @@ object SubscriptionUpdater {
                 subId = sub.guid,
                 existingWorkPolicy = existingWorkPolicy
             )
+            if (sub.subscription.enabled && sub.subscription.autoUpdate &&
+                sub.subscription.url.isNotBlank() && sub.subscription.lastUpdated <= 0L
+            ) {
+                refreshNow(context, sub.guid)
+            }
         }
         LogUtil.i(
             AppConfig.TAG,
@@ -66,6 +73,27 @@ object SubscriptionUpdater {
             context = context,
             subId = subId,
             existingWorkPolicy = ExistingPeriodicWorkPolicy.REPLACE
+        )
+    }
+
+    fun refreshNow(context: Context = AristaVpnApplication.application, subId: String) {
+        val subscription = MmkvManager.decodeSubscription(subId) ?: return
+        if (!subscription.enabled || !subscription.autoUpdate || subscription.url.isBlank()) return
+
+        val request = OneTimeWorkRequestBuilder<UpdateTask>()
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+            )
+            .setInputData(workDataOf(KEY_SUB_ID to subId))
+            .addTag(AppConfig.SUBSCRIPTION_UPDATE_TASK_NAME)
+            .build()
+
+        RemoteWorkManager.getInstance(context).enqueueUniqueWork(
+            "${taskName(subId)}_immediate",
+            ExistingWorkPolicy.KEEP,
+            request
         )
     }
 
