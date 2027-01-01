@@ -85,6 +85,21 @@ class SubscriptionsViewModel private constructor(application: Application, loadI
         _subsFlow.value = subscriptions.toList()
     }
 
+    fun enableAllSubscriptions() {
+        var changed = false
+        MmkvManager.decodeSubscriptions().forEach { subCache ->
+            if (subCache.subscription.url.isNotBlank() && !subCache.subscription.enabled) {
+                val enabledSubscription = subCache.subscription.copy(enabled = true)
+                MmkvManager.encodeSubscription(subCache.guid, enabledSubscription)
+                changed = true
+            }
+        }
+        if (changed) {
+            SettingsChangeManager.makeSetupGroupTab()
+        }
+        reload()
+    }
+
     fun remove(subId: String): Boolean {
         val changed = subscriptions.removeAll { it.guid == subId }
         if (changed) {
